@@ -1089,15 +1089,123 @@ bool RingtoneRestoreBase::IsRingtoneSet(ToneSettingType toneType, SimcardMode si
     return ret;
 }
 
+// 预置铃声/振动文件路径标识（不同地区机型的预置资源可能不同）
+static const std::string PRESET_RESOURCE_PATH_PREFIX = "/sys_prod/variant";
+static const std::string RESOURCE_PATH_TAG = "resource/";
+
+// 判断文件路径是否为预置资源（不同地区机型的预置铃声/振动文件路径不同）
+// @param path 待判断的文件路径
+// @return true 表示路径位于 /sys_prod/variant 下，属于预置资源
+static bool IsPresetToneFile(const std::string &path)
+{
+    return RingtoneFileUtils::StartsWith(path, PRESET_RESOURCE_PATH_PREFIX);
+}
+
+// 提取预置文件路径中从 "resource/" 开始的后缀，用于跨地区克隆时在目标机匹配同类资源
+// 例如 /sys_prod/variant/region_comm/china/resource/media/audio/notifications/Leap.ogg
+// 提取结果为 resource/media/audio/notifications/Leap.ogg
+// @param path 预置文件完整路径
+// @return 匹配后缀；路径中不含 "resource/" 时返回空串
+static std::string ExtractResourceSuffix(const std::string &path)
+{
+    auto pos = path.find(RESOURCE_PATH_TAG);
+    return pos == std::string::npos ? "" : path.substr(pos);
+}
+
+// 在本地 DB 指定表中按路径后缀模糊查询同类资源（跨地区克隆时目标机的对应文件）
+// @param tableName 查询的表名（ToneFiles 或 VibrateFiles）
+// @param dataColumn 文件路径列名（data）
+// @param suffix 从 "resource/" 开始的路径后缀
+// @return 命中的本地文件路径；未命中或查询失败返回空串
+std::string RingtoneRestoreBase::QueryLocalFileBySuffix(const std::string &tableName,
+    const std::string &dataColumn, const std::string &suffix)
+{
+    CHECK_AND_RETURN_RET_LOG(localRdb_ != nullptr, "", "localRdb_ is null");
+    std::string sql = "SELECT " + dataColumn + " FROM " + tableName + " WHERE " + dataColumn + " LIKE ?";
+    std::vector<NativeRdb::ValueObject> bindArgs;
+    bindArgs.push_back(NativeRdb::ValueObject("%" + suffix));
+    auto resultSet = localRdb_->QuerySql(sql, bindArgs);
+    CHECK_AND_RETURN_RET_LOG(resultSet != nullptr, "", "query local file failed, table: %{public}s",
+        tableName.c_str());
+    std::string ret;
+    if (resultSet->GoToFirstRow() == NativeRdb::E_OK) {
+        ret = GetStringVal(dataColumn, resultSet);
+    }
+    resultSet->Close();
+    return ret;
+}
+
+// 解析克隆记录中的文件路径，处理不同地区机型预置资源不一致的场景
+// 非预置文件或目标机已存在同路径文件时直接使用原路径；
+// 预置文件在目标机不存在时，按 "resource/" 后缀在本地表查询同类资源并用本地路径替换。
+// @param filePath 源机记录中的文件路径
+// @param tableName 本地查询表名（ToneFiles 或 VibrateFiles）
+// @param dataColumn 文件路径列名（data）
+// @return 可用于克隆的文件路径；空串表示预置文件在目标机不可用
+std::string RingtoneRestoreBase::ResolveCloneFilePath(const std::string &filePath,
+    const std::string &tableName, const std::string &dataColumn)
+{
+    if (filePath.empty() || !IsPresetToneFile(filePath)) {
+        // 空路径或非预置文件，直接克隆
+        return filePath;
+    }
+    if (RingtoneFileUtils::IsFileExists(filePath)) {
+        // 目标机存在同路径预置文件（国内主要克隆场景）
+        return filePath;
+    }
+    std::string suffix = ExtractResourceSuffix(filePath);
+    if (suffix.empty()) {
+        RINGTONE_WARN_LOG("preset file has no resource suffix: %{public}s", filePath.c_str());
+        return "";
+    }
+    std::string localPath = QueryLocalFileBySuffix(tableName, dataColumn, suffix);
+    if (localPath.empty()) {
+        RINGTONE_WARN_LOG("preset file not found locally: %{public}s", filePath.c_str());
+        return "";
+    }
+    RINGTONE_INFO_LOG("map preset file from %{public}s to %{public}s", filePath.c_str(), localPath.c_str());
+    return localPath;
+}
+
+// 判断指定 ring_mode 是否需要校验预置铃声/振动文件
+// ring_mode=0 无振动，直接克隆记录；1 同步振动、2 经典振动需要校验预置文件
+// @param ringMode 源机 SimCardSetting 表中的 ring_mode
+// @return true 表示需要校验预置文件
+static bool NeedCheckPresetFile(int32_t ringMode)
+{
+    return ringMode == VIBRATE_PLAYMODE_SYNC || ringMode == VIBRATE_PLAYMODE_CLASSIC;
+}
+
 void RingtoneRestoreBase::UpdateSettingTable(const SimcardSettingAsset &asset, bool forceUpdate)
 {
     CHECK_AND_RETURN_LOG(localRdb_ != nullptr, "localRdb_ is null");
+    int32_t ringMode = asset.GetRingMode();
+    if (ringMode != VIBRATE_PLAYMODE_NONE && !NeedCheckPresetFile(ringMode)) {
+        RINGTONE_WARN_LOG("invalid ring mode %{public}d, skip clone: mode=%{public}d, ringtoneType=%{public}d",
+            ringMode, asset.GetMode(), asset.GetRingtoneType());
+        return;
+    }
+    std::string vibrateFile = asset.GetVibrateFile();
+    std::string toneFile = asset.GetToneFile();
+    if (NeedCheckPresetFile(ringMode)) {
+        std::string resolvedVibrate = ResolveCloneFilePath(vibrateFile, VIBRATE_TABLE, VIBRATE_COLUMN_DATA);
+        if (!vibrateFile.empty() && resolvedVibrate.empty()) {
+            // 振动文件不可用，整条记录跳过（ring_mode 也不更新）
+            RINGTONE_WARN_LOG("vibrate file unavailable, skip record: mode=%{public}d, ringtoneType=%{public}d, "
+                "vibrateFile=%{public}s", asset.GetMode(), asset.GetRingtoneType(), vibrateFile.c_str());
+            return;
+        }
+        // 铃声文件不可用时置空，克隆记录但不更新 tone_file 列
+        vibrateFile = resolvedVibrate;
+        toneFile = ResolveCloneFilePath(toneFile, RINGTONE_TABLE, RINGTONE_COLUMN_DATA);
+    }
+
     int32_t changeRows = 0;
     NativeRdb::ValuesBucket valuesBucket;
-    valuesBucket.PutInt(SIMCARD_SETTING_COLUMN_RING_MODE, asset.GetRingMode());
-    valuesBucket.PutString(SIMCARD_SETTING_COLUMN_VIBRATE_FILE, asset.GetVibrateFile());
-    if (!asset.GetToneFile().empty()) {
-        valuesBucket.PutString(SIMCARD_SETTING_COLUMN_TONE_FILE, asset.GetToneFile());
+    valuesBucket.PutInt(SIMCARD_SETTING_COLUMN_RING_MODE, ringMode);
+    valuesBucket.PutString(SIMCARD_SETTING_COLUMN_VIBRATE_FILE, vibrateFile);
+    if (!toneFile.empty()) {
+        valuesBucket.PutString(SIMCARD_SETTING_COLUMN_TONE_FILE, toneFile);
     }
     valuesBucket.PutInt(SIMCARD_SETTING_COLUMN_VIBRATE_MODE, VIBRATE_TYPE_STANDARD);
     NativeRdb::AbsRdbPredicates absRdbPredicates(SIMCARD_SETTING_TABLE);
@@ -1111,8 +1219,8 @@ void RingtoneRestoreBase::UpdateSettingTable(const SimcardSettingAsset &asset, b
     absRdbPredicates.SetWhereClause(whereClause);
     absRdbPredicates.SetWhereArgs(whereArgs);
     RINGTONE_WARN_LOG("UpdateSettingTable: mode=%{public}d, ringtoneType=%{public}d, ringMode=%{public}d, "
-        "vibrateFile=%{public}s, forceUpdate=%{public}d", asset.GetMode(), asset.GetRingtoneType(),
-        asset.GetRingMode(), asset.GetVibrateFile().c_str(), forceUpdate);
+        "vibrateFile=%{public}s, toneFile=%{public}s, forceUpdate=%{public}d", asset.GetMode(),
+        asset.GetRingtoneType(), ringMode, vibrateFile.c_str(), toneFile.c_str(), forceUpdate);
     localRdb_->Update(changeRows, valuesBucket, absRdbPredicates);
     RINGTONE_WARN_LOG("UpdateSettingTable result: changeRows=%{public}d", changeRows);
 }

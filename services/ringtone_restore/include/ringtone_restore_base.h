@@ -96,6 +96,10 @@ private:
     void CheckUpdateVibrateSetting(const FileInfo &info);
     std::string QuerySingleColumn(const std::string &dataColumn,
         const NativeRdb::AbsRdbPredicates &predicates);
+    std::string QueryLocalFileBySuffix(const std::string &tableName, const std::string &dataColumn,
+        const std::string &suffix);
+    std::string ResolveCloneFilePath(const std::string &filePath, const std::string &tableName,
+        const std::string &dataColumn);
     std::string GetVibrateFileName(const FileInfo &info);
     int32_t CalcRingtoneType(const VibrateFileInfo &vibrateInfo);
     std::string QueryToneData(const FileInfo &info);
