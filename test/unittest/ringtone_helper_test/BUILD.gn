@@ -42,6 +42,7 @@ ohos_unittest("ringtone_helper_unittest") {
   deps = [
     "${RINGTONE_ROOT_PATH}/services:ringtone_data_extension",
     "${RINGTONE_ROOT_PATH}/services/ringtone_helper:ringtone_data_helper",
+    "${RINGTONE_ROOT_PATH}/services:ringtone_utils",
   ]
 
   external_deps = [

@@ -21,6 +21,7 @@
 #include "ringtone_asset.h"
 #include "ringtone_data_manager.h"
 #include "ringtone_errno.h"
+#include "ringtone_file_utils.h"
 #define private public
 #include "ringtone_fetch_result.h"
 #undef private
@@ -47,6 +48,22 @@ const string RAINNING = "rainning";
 const int NUMBER_OF_TIMES = 10;
 shared_ptr<RingtoneFetchResult<RingtoneAsset>> g_fetchResult;
 shared_ptr<RingtoneUnistore> g_uniStore = nullptr;
+
+static string GetTestRingtoneFilePath(const string &fileName)
+{
+    return RINGTONE_LIBRARY_PATH + SLASH_STR + fileName;
+}
+
+// RingtoneDataManager::Insert creates the target file and fails with E_FILE_EXIST when the file
+// already exists. Remove any residual file left by a previous case or a previous run so that the
+// insert path always starts from a clean state.
+static void RemoveResidualTestRingtoneFile(const string &fileName)
+{
+    string filePath = GetTestRingtoneFilePath(fileName);
+    if (RingtoneFileUtils::IsFileExists(filePath)) {
+        RingtoneFileUtils::DeleteFile(filePath);
+    }
+}
 void RingtoneFetchResultTest::SetUpTestCase()
 {
     auto stageContext = std::make_shared<AbilityRuntime::ContextImpl>();
@@ -173,10 +190,10 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetObjectAtPosition_test_001, Test
 HWTEST_F(RingtoneFetchResultTest, fetchResult_GetRowValFromColumn_test_002, TestSize.Level0)
 {
     Uri uri(RINGTONE_PATH_URI);
+    string ringtoneFile = TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_MP3;
+    RemoveResidualTestRingtoneFile(ringtoneFile);
     DataShare::DataShareValuesBucket valuesBucket;
-    valuesBucket.Put(RINGTONE_COLUMN_DATA,
-        static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_MP3));
+    valuesBucket.Put(RINGTONE_COLUMN_DATA, static_cast<string>(GetTestRingtoneFilePath(ringtoneFile)));
     valuesBucket.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
     valuesBucket.Put(RINGTONE_COLUMN_TONE_TYPE, static_cast<int>(TEST_RINGTONE_COLUMN_TONE_TYPE));
     valuesBucket.Put(RINGTONE_COLUMN_MIME_TYPE, MP3); // todo construct by us
@@ -211,15 +228,18 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetRowValFromColumn_test_002, Test
     EXPECT_NE(dataManager, nullptr);
     retVal = dataManager->Delete(cmdDelete, predicates);
     EXPECT_EQ((retVal > 0), true);
+    RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile));
 }
 
 HWTEST_F(RingtoneFetchResultTest, fetchResult_GetNextObject_test_001, TestSize.Level0)
 {
     Uri uri(RINGTONE_PATH_URI);
+    string ringtoneFile0 = TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_MP3;
+    string ringtoneFile1 = TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_MP3;
+    RemoveResidualTestRingtoneFile(ringtoneFile0);
+    RemoveResidualTestRingtoneFile(ringtoneFile1);
     DataShare::DataShareValuesBucket valuesBucket;
-    valuesBucket.Put(RINGTONE_COLUMN_DATA,
-        static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_MP3));
+    valuesBucket.Put(RINGTONE_COLUMN_DATA, static_cast<string>(GetTestRingtoneFilePath(ringtoneFile0)));
     valuesBucket.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
     valuesBucket.Put(RINGTONE_COLUMN_TONE_TYPE, static_cast<int>(TEST_RINGTONE_COLUMN_TONE_TYPE));
     valuesBucket.Put(RINGTONE_COLUMN_MIME_TYPE, MP3); // todo construct by us
@@ -230,9 +250,7 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetNextObject_test_001, TestSize.L
     auto retVal = dataManager->Insert(cmd, valuesBucket);
     EXPECT_EQ((retVal > 0), true);
     DataShare::DataShareValuesBucket valuesBucketInsert;
-    valuesBucketInsert.Put(RINGTONE_COLUMN_DATA,
-        static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_MP3));
+    valuesBucketInsert.Put(RINGTONE_COLUMN_DATA, static_cast<string>(GetTestRingtoneFilePath(ringtoneFile1)));
     valuesBucketInsert.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
     retVal = dataManager->Insert(cmd, valuesBucketInsert);
     EXPECT_EQ((retVal > 0), true);
@@ -260,6 +278,8 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetNextObject_test_001, TestSize.L
     RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
     retVal = dataManager->Delete(cmdDelete, predicates);
     EXPECT_EQ((retVal > 0), true);
+    RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile0));
+    RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile1));
 }
 
 /*
@@ -327,9 +347,10 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetObjectAtPosition_test_002, Test
     auto dataManager = RingtoneDataManager::GetInstance();
     ASSERT_NE(dataManager, nullptr);
     for (int index = 0; index < NUMBER_OF_TIMES; index++) {
+        string ringtoneFile = TEST_INSERT_RINGTONE_LIBRARY + to_string(index) + MTP_FORMAT_MP3;
+        RemoveResidualTestRingtoneFile(ringtoneFile);
         AbilityRuntime::DataShareValuesBucket values;
-        values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-            TEST_INSERT_RINGTONE_LIBRARY + to_string(index) + MTP_FORMAT_MP3));
+        values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(GetTestRingtoneFilePath(ringtoneFile)));
         values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
         values.Put(RINGTONE_COLUMN_TONE_TYPE, static_cast<int>(TEST_RINGTONE_COLUMN_TONE_TYPE));
         values.Put(RINGTONE_COLUMN_MIME_TYPE, MP3);
@@ -358,6 +379,14 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetObjectAtPosition_test_002, Test
         ASSERT_NE(ringtoneObject, nullptr);
     }
     results->Close();
+
+    DataShare::DataSharePredicates predicates;
+    RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
+    dataManager->Delete(cmdDelete, predicates);
+    for (int index = 0; index < NUMBER_OF_TIMES; index++) {
+        RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(
+            TEST_INSERT_RINGTONE_LIBRARY + to_string(index) + MTP_FORMAT_MP3));
+    }
     RINGTONE_INFO_LOG("fetchResult_GetObjectAtPosition_test_002 end.");
 }
 
@@ -559,6 +588,20 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_IsAtLastRow_test_002, TestSize.Lev
     auto dataManager = RingtoneDataManager::GetInstance();
     ASSERT_NE(dataManager, nullptr);
 
+    // Insert one MP3 record owned by this case so the assertion no longer depends on rows
+    // left behind by other cases.
+    string ringtoneFile = TEST_INSERT_RINGTONE_LIBRARY + to_string(2) + MTP_FORMAT_MP3;
+    RemoveResidualTestRingtoneFile(ringtoneFile);
+    DataShare::DataShareValuesBucket valuesBucket;
+    valuesBucket.Put(RINGTONE_COLUMN_DATA, static_cast<string>(GetTestRingtoneFilePath(ringtoneFile)));
+    valuesBucket.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
+    valuesBucket.Put(RINGTONE_COLUMN_TONE_TYPE, static_cast<int>(TEST_RINGTONE_COLUMN_TONE_TYPE));
+    valuesBucket.Put(RINGTONE_COLUMN_MIME_TYPE, MP3);
+    valuesBucket.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
+    RingtoneDataCommand cmdInsert(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
+    auto insertRet = dataManager->Insert(cmdInsert, valuesBucket);
+    ASSERT_EQ((insertRet > 0), true);
+
     RingtoneDataCommand cmdQuery(uri, RINGTONE_TABLE, RingtoneOperationType::QUERY);
     DataShare::DataSharePredicates queryPredicates;
     queryPredicates.EqualTo(RINGTONE_COLUMN_MIME_TYPE, MP3);
@@ -576,6 +619,11 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_IsAtLastRow_test_002, TestSize.Lev
     bool ret = results->IsAtLastRow();
     EXPECT_TRUE(ret);
     results->Close();
+
+    DataShare::DataSharePredicates predicates;
+    RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
+    dataManager->Delete(cmdDelete, predicates);
+    RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile));
     RINGTONE_INFO_LOG("fetchResult_IsAtLastRow_test_002 end.");
 }
 
