@@ -63,8 +63,8 @@ HWTEST_F(RingtoneDataShareStubImplUnitTest, dataShareStubImpl_GetOwner_test_002,
     napi_env env = nullptr;
     shared_ptr<DataShare::RingtoneDataShareExtension> extension(mediaDataShare);
     DataShare::RingtoneDataShareStubImpl ringtoneDataShareStubImpl(extension, env);
-    extension = ringtoneDataShareStubImpl.GetOwner();
-    EXPECT_EQ((extension != nullptr), true);
+    auto result = ringtoneDataShareStubImpl.GetOwner();
+    EXPECT_EQ(result, extension);
 }
 
 HWTEST_F(RingtoneDataShareStubImplUnitTest, dataShareStubImpl_GetFileTypes_test_001, TestSize.Level0)
@@ -177,7 +177,8 @@ HWTEST_F(RingtoneDataShareStubImplUnitTest, dataShareStubImpl_Update_test_001, T
     AbilityRuntime::DataSharePredicates predicates;
     AbilityRuntime::DataShareValuesBucket value;
     int ret = ringtoneDataShareStubImpl->Update(uri, predicates, value);
-    EXPECT_EQ(ret, E_COMMON_START);
+    // 空值桶被 DataManager::Update 参数校验拒绝，返回 E_INVALID_VALUES
+    EXPECT_EQ(ret, E_INVALID_VALUES);
 
     ringtoneDataShareStubImpl->extension_ = nullptr;
     ret = ringtoneDataShareStubImpl->Update(uri, predicates, value);
@@ -217,7 +218,8 @@ HWTEST_F(RingtoneDataShareStubImplUnitTest, dataShareStubImpl_Query_test_001, Te
     std::vector<std::string> columns;
     AbilityRuntime::DatashareBusinessError businessError;
     auto ret = ringtoneDataShareStubImpl->Query(uri, predicates, columns, businessError);
-    EXPECT_EQ(ret, nullptr);
+    // 非空 extension 时委托真实查询，返回有效结果集
+    EXPECT_NE(ret, nullptr);
 
     ringtoneDataShareStubImpl->extension_ = nullptr;
     ret = ringtoneDataShareStubImpl->Query(uri, predicates, columns, businessError);

@@ -35,6 +35,9 @@ ohos_unittest("ringtone_setting_unittest") {
 
   sources = [
     "${RINGTONE_SERVICES_PATH}/utils/src/permission_utils.cpp",
+    # 用例通过 #define private public 调用私有方法 CachePresetCardBits，
+    # 该符号在库中为隐藏符号，需将实现源码编入测试目标才能链接
+    "${RINGTONE_SETTING_PATH}/src/ringtone_setting_manager.cpp",
     "./src/ringtone_metadata_test.cpp",
     "./src/ringtone_setting_manager_test.cpp",
   ]

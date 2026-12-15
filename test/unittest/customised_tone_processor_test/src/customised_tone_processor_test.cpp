@@ -75,7 +75,9 @@ void CustomisedToneProcessorTest::TearDownTestCase(void)
 
 void CustomisedToneProcessorTest::SetUp()
 {
-    system("rm -rf /storage/media/local");
+    // 仅清理本用例创建的 File Manager 子目录，避免删除 /storage/media/local 下的系统预置文件
+    system("rm -rf /storage/media/local/files/Docs/Music");
+    system("rm -rf /storage/media/local/files/Docs/UpdateBackup");
 }
 
 void CustomisedToneProcessorTest::TearDown() {}

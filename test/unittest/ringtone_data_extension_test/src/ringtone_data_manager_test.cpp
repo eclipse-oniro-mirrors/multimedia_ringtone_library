@@ -16,7 +16,9 @@
 
 #include "ringtone_data_manager_test.h"
 
+#include <fstream>
 #include <iostream>
+#include <unistd.h>
 
 #include "ability_context_impl.h"
 #include "datashare_helper.h"
@@ -36,10 +38,13 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Media {
+// g_uniStore 定义于编入测试目标的 ringtone_data_manager.cpp，此处 extern 引用同一符号
+extern shared_ptr<RingtoneUnistore> g_uniStore;
 const string RINGTONE_LIBRARY_PATH = "/storage/cloud/files/Ringtone";
 const string VIBRATE_LIBRARY_PATH = "/storage/cloud/files/Vibrate";
 const string MTP_FORMAT_OGG = ".ogg"; // OGG audio files
 const string MTP_FORMAT_MP3 = ".mp3"; // MP3 audio files
+const string MTP_FORMAT_MP4 = ".mp4"; // MP4 video files
 const string VIBRATE_FORMAT_JSON = ".json";
 const string TEST_INSERT_RINGTONE_LIBRARY = "test_insert_ringtone_library";
 const string TEST_INSERT_VIBRATE_LIBRARY = "test_insert_ringtone_library";
@@ -72,7 +77,9 @@ void RingtoneDataManagerUnitTest::SetUpTestCase()
 
 void RingtoneDataManagerUnitTest::TearDownTestCase()
 {
-    system("rm -rf /storage/cloud/files/");
+    // 仅清理本套件写入的产物，避免删除 /storage/cloud/files 下可能存在的预置/用户文件
+    system("rm -rf /storage/cloud/files/Ringtone");
+    system("rm -rf /storage/cloud/files/Vibrate");
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
     dataManager->ClearRingtoneDataMgr();
@@ -80,9 +87,11 @@ void RingtoneDataManagerUnitTest::TearDownTestCase()
 
 void RingtoneDataManagerUnitTest::SetUp(void)
 {
-    system("rm -rf /storage/cloud/files/");
-    system("mkdir /storage/cloud/files");
-    system("mkdir /storage/cloud/files/Ringtone");
+    // 仅清理本套件写入的产物，避免删除 /storage/cloud/files 下可能存在的预置/用户文件
+    system("rm -rf /storage/cloud/files/Ringtone");
+    system("rm -rf /storage/cloud/files/Vibrate");
+    system("mkdir -p /storage/cloud/files");
+    system("mkdir -p /storage/cloud/files/Ringtone");
 }
 
 void RingtoneDataManagerUnitTest::TearDown(void) {}
@@ -278,6 +287,7 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Test_002, TestSize.Level
     shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
         make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
     auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
+    EXPECT_GT(results->GetCount(), 0);
     cout << "query count = " << to_string(results->GetCount()) << endl;
     RINGTONE_INFO_LOG("dataManager_Query_Test_002::End");
 }
@@ -299,6 +309,7 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Test_003, TestSize.Level
     shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
         make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
     auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
+    EXPECT_GT(results->GetCount(), 0);
     cout << "query count = " << to_string(results->GetCount()) << endl;
     RINGTONE_INFO_LOG("dataManager_Query_Test_003::End");
 }
@@ -349,23 +360,66 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Vibrate_Test_001, TestSi
 {
     RINGTONE_INFO_LOG("dataManager_Query_Vibrate_Test_001::Start");
     vector<string> columns;
-    DataShare::DataSharePredicates predicates;
-    const string specialStr = " <> ";
-    const int index = 1;
-    string prefix = VIBRATE_COLUMN_VIBRATE_TYPE + specialStr + to_string(index);
-    predicates.SetWhereClause(prefix);
     Uri uri(VIBRATE_PATH_URI);
-    int errCode = 0;
-    RingtoneDataCommand cmd(uri, VIBRATE_TABLE, RingtoneOperationType::QUERY);
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
-    auto queryResultSet = dataManager->Query(cmd, columns, predicates, errCode);
-    EXPECT_NE((queryResultSet == nullptr), true);
-    shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
-        make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
-    auto results = make_unique<RingtoneFetchResult<VibrateAsset>>(move(resultSet));
-    EXPECT_EQ(results->GetCount() >= 0, true);
-    cout << "query count = " << to_string(results->GetCount()) << endl;
+
+    auto queryCount = [&dataManager, &columns, &uri](DataShare::DataSharePredicates &predicates) {
+        RingtoneDataCommand cmd(uri, VIBRATE_TABLE, RingtoneOperationType::QUERY);
+        int errCodeInner = 0;
+        auto queryResultSet = dataManager->Query(cmd, columns, predicates, errCodeInner);
+        EXPECT_NE((queryResultSet == nullptr), true);
+        shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
+            make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
+        auto results = make_unique<RingtoneFetchResult<VibrateAsset>>(move(resultSet));
+        return results->GetCount();
+    };
+
+    // Given: 分别构造全量、"vibrate_type <> 1"、"vibrate_type = 1" 三种查询谓词
+    DataShare::DataSharePredicates allPredicates;
+    DataShare::DataSharePredicates nePredicates;
+    nePredicates.SetWhereClause(VIBRATE_COLUMN_VIBRATE_TYPE + " <> 1");
+    DataShare::DataSharePredicates eqPredicates;
+    eqPredicates.EqualTo(VIBRATE_COLUMN_VIBRATE_TYPE, to_string(1));
+
+    // And: 记录预置前的计数基线
+    int allCountBefore = queryCount(allPredicates);
+    int neCountBefore = queryCount(nePredicates);
+    int eqCountBefore = queryCount(eqPredicates);
+    EXPECT_EQ(neCountBefore, allCountBefore - eqCountBefore);
+
+    // When: 预置一条 vibrate_type=1 与一条 vibrate_type=2 的记录，再执行三种查询
+    ASSERT_NE(g_uniStore, nullptr);
+    Uri insertUri(VIBRATE_PATH_URI);
+    NativeRdb::ValuesBucket vibrateTypeOne;
+    vibrateTypeOne.PutString(VIBRATE_COLUMN_DISPLAY_NAME, "query_vibrate_type_one");
+    vibrateTypeOne.PutString(VIBRATE_COLUMN_DATA, "query_vibrate_type_one");
+    vibrateTypeOne.PutInt(VIBRATE_COLUMN_VIBRATE_TYPE, 1);
+    RingtoneDataCommand insertCmdOne(insertUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
+    insertCmdOne.SetValueBucket(vibrateTypeOne);
+    int64_t rowIdOne = E_HAS_DB_ERROR;
+    ASSERT_EQ(g_uniStore->Insert(insertCmdOne, rowIdOne), E_OK);
+
+    NativeRdb::ValuesBucket vibrateTypeTwo;
+    vibrateTypeTwo.PutString(VIBRATE_COLUMN_DISPLAY_NAME, "query_vibrate_type_two");
+    vibrateTypeTwo.PutString(VIBRATE_COLUMN_DATA, "query_vibrate_type_two");
+    vibrateTypeTwo.PutInt(VIBRATE_COLUMN_VIBRATE_TYPE, 2);
+    RingtoneDataCommand insertCmdTwo(insertUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
+    insertCmdTwo.SetValueBucket(vibrateTypeTwo);
+    int64_t rowIdTwo = E_HAS_DB_ERROR;
+    ASSERT_EQ(g_uniStore->Insert(insertCmdTwo, rowIdTwo), E_OK);
+
+    int allCount = queryCount(allPredicates);
+    int neCount = queryCount(nePredicates);
+    int eqCount = queryCount(eqPredicates);
+
+    // Then: 预置成功后计数精确增加 2/1/1，且"不等于1"的行数 = 总行数 - "等于1"的行数
+    EXPECT_EQ(allCount, allCountBefore + 2);
+    EXPECT_EQ(eqCount, eqCountBefore + 1);
+    EXPECT_EQ(neCount, neCountBefore + 1);
+    EXPECT_EQ(neCount, allCount - eqCount);
+    cout << "all = " << to_string(allCount) << ", ne1 = " << to_string(neCount)
+         << ", eq1 = " << to_string(eqCount) << endl;
     RINGTONE_INFO_LOG("dataManager_Query_Vibrate_Test_001::End");
 }
 
@@ -385,6 +439,7 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Vibrate_Test_002, TestSi
     shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
         make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
     auto results = make_unique<RingtoneFetchResult<VibrateAsset>>(move(resultSet));
+    EXPECT_EQ(errCode, E_OK);
     cout << "query count = " << to_string(results->GetCount()) << endl;
     RINGTONE_INFO_LOG("dataManager_Query_Vibrate_Test_002::End");
 }
@@ -406,6 +461,7 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Vibrate_Test_003, TestSi
     shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
         make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
     auto results = make_unique<RingtoneFetchResult<VibrateAsset>>(move(resultSet));
+    EXPECT_EQ(errCode, E_OK);
     cout << "query count = " << to_string(results->GetCount()) << endl;
     RINGTONE_INFO_LOG("dataManager_Query_Vibrate_Test_003::End");
 }
@@ -550,112 +606,105 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_001, TestSize.Le
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_002, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_002::Start");
-    Uri uri(RINGTONE_PATH_URI);
-    int errCode = 0;
-    RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::QUERY);
-    DataShare::DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(RINGTONE_COLUMN_MIME_TYPE, MP3);
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA } };
+    // Given: 非铃声表名（走 OpenVibrateFile 分支）且 id 在库中不存在的 URI
+    string uriStr = VIBRATE_PATH_URI + RINGTONE_SLASH_CHAR + to_string(999999999);
+    Uri ofUri(uriStr);
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
-    auto queryResultSet = dataManager->Query(cmd, columns, queryPredicates, errCode);
-    EXPECT_NE((queryResultSet == nullptr), true);
-    shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
-        make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
-    auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-    cout << "query count = " << to_string(results->GetCount()) << endl;
-
-    unique_ptr<RingtoneAsset> ringtoneAsset = results->GetFirstObject();
-    if (ringtoneAsset != nullptr && ringtoneAsset->GetPath() != RINGTONE_DEFAULT_STR) {
-        string uriStr = RINGTONE_PATH_URI + RINGTONE_SLASH_CHAR + to_string(ringtoneAsset->GetId());
-        Uri ofUri(uriStr);
-        auto dataManager = RingtoneDataManager::GetInstance();
-        EXPECT_NE(dataManager, nullptr);
-        RingtoneDataCommand cmd(ofUri, ERROR_RINGTONE_TABLE, RingtoneOperationType::OPEN);
-        auto fd = dataManager->OpenFile(cmd, RINGTONE_FILEMODE_READWRITE);
-        EXPECT_LT(fd, 0);
-        cout << "OpenFile fd = " << fd << endl;
-        if (fd >= 0) {
-            close(fd);
-        }
-    }
+    // When: 以 ERROR_RINGTONE_TABLE 打开，路由至 OpenVibrateFile，id 查不到资产
+    RingtoneDataCommand cmd(ofUri, ERROR_RINGTONE_TABLE, RingtoneOperationType::OPEN);
+    auto fd = dataManager->OpenFile(cmd, RINGTONE_FILEMODE_READWRITE);
+    // Then: 资产不存在，返回确定的错误码 E_INVALID_VALUES
+    EXPECT_EQ(fd, E_INVALID_VALUES);
+    cout << "OpenFile fd = " << fd << endl;
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_002::End");
 }
 
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_003, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_003::Start");
+    // Given: 仅含路径分隔符的 URI，无法解析出有效 tone id
     string uriStr = RINGTONE_PATH_URI + RINGTONE_SLASH_CHAR;
     Uri ofUri(uriStr);
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
+    // When: 打开文件
     RingtoneDataCommand cmd(ofUri, RINGTONE_TABLE, RingtoneOperationType::OPEN);
     auto fd = dataManager->OpenFile(cmd, RINGTONE_FILEMODE_READWRITE);
-    EXPECT_LT(fd, 0);
-    if (fd >= 0) {
-        close(fd);
-    }
+    // Then: id 解析失败，返回确定的错误码 E_INVALID_VALUES
+    EXPECT_EQ(fd, E_INVALID_VALUES);
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_003::End");
 }
 
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_004, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_004::Start");
+    // Given: 空字符串构造的 URI，GetPathSegments 为空
     string uriStr;
     Uri ofUri(uriStr);
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
+    // When: 打开文件
     RingtoneDataCommand cmd(ofUri, RINGTONE_TABLE, RingtoneOperationType::OPEN);
     auto fd = dataManager->OpenFile(cmd, RINGTONE_FILEMODE_READWRITE);
-    EXPECT_LT(fd, 0);
-    if (fd >= 0) {
-        close(fd);
-    }
+    // Then: 段数校验失败，返回确定的错误码 E_INVALID_VALUES
+    EXPECT_EQ(fd, E_INVALID_VALUES);
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_004::End");
 }
 
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_005, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_005::Start");
-    Uri ofUri(RINGTONE_DEFAULT_STR);
+    // Given: id 段为非数字的 URI，IsNumber 校验失败（区别于 004 的空 URI 分支）
+    Uri ofUri(RINGTONE_PATH_URI + RINGTONE_SLASH_CHAR + "not_a_number");
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
+    // When: 打开文件
     RingtoneDataCommand cmd(ofUri, RINGTONE_TABLE, RingtoneOperationType::OPEN);
     auto fd = dataManager->OpenFile(cmd, RINGTONE_FILEMODE_READWRITE);
-    EXPECT_LT(fd, 0);
-    if (fd >= 0) {
-        close(fd);
-    }
+    // Then: id 解析失败，返回确定的错误码 E_INVALID_VALUES
+    EXPECT_EQ(fd, E_INVALID_VALUES);
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_005::End");
 }
 
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_006, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_OpenFile_Test_006::Start");
-    Uri uri(VIBRATE_PATH_URI);
-    int errCode = 0;
-    RingtoneDataCommand cmd(uri, VIBRATE_TABLE, RingtoneOperationType::QUERY);
-    DataShare::DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(VIBRATE_COLUMN_VIBRATE_TYPE, to_string(TEST_VIBRATE_COLUMN_VIBRATE_TYPE));
-    vector<string> columns = { { VIBRATE_COLUMN_VIBRATE_ID }, { VIBRATE_COLUMN_DISPLAY_NAME },
-        { VIBRATE_COLUMN_DATA }, { VIBRATE_COLUMN_VIBRATE_TYPE } };
+    // Given: 预置真实存在的振动文件与对应 VIBRATE 表记录（真机预置记录路径不可控，自建数据保证 PathToRealPath 成功）
+    const string vibrateDir = "/data/local/tmp/ringtone_data_manager_test";
+    const string vibrateFile = vibrateDir + "/openfile_vibrate_test_006.json";
+    system(("mkdir -p " + vibrateDir).c_str());
+    std::ofstream ofs(vibrateFile);
+    ofs << "fake vibrate content" << std::endl;
+    ofs.close();
+    ASSERT_NE(g_uniStore, nullptr);
+    Uri insertUri(VIBRATE_PATH_URI);
+    NativeRdb::ValuesBucket vibrateValues;
+    vibrateValues.PutString(VIBRATE_COLUMN_DISPLAY_NAME, "openfile_vibrate_test_006");
+    vibrateValues.PutString(VIBRATE_COLUMN_DATA, vibrateFile);
+    vibrateValues.PutInt(VIBRATE_COLUMN_VIBRATE_TYPE, TEST_VIBRATE_COLUMN_VIBRATE_TYPE);
+    RingtoneDataCommand insertCmd(insertUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
+    insertCmd.SetValueBucket(vibrateValues);
+    int64_t rowId = E_HAS_DB_ERROR;
+    ASSERT_EQ(g_uniStore->Insert(insertCmd, rowId), E_OK);
+    // When: 按记录 id 打开振动文件
+    Uri ofUri(VIBRATE_PATH_URI + RINGTONE_SLASH_CHAR + to_string(rowId));
+    RingtoneDataCommand cmdOpen(ofUri, VIBRATE_TABLE, RingtoneOperationType::OPEN);
     auto dataManager = RingtoneDataManager::GetInstance();
     ASSERT_NE(dataManager, nullptr);
-    auto queryResultSet = dataManager->Query(cmd, columns, queryPredicates, errCode);
-    ASSERT_NE((queryResultSet == nullptr), true);
-    shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
-        make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
-    auto results = make_unique<RingtoneFetchResult<VibrateAsset>>(move(resultSet));
-    ASSERT_NE(results, nullptr);
-    cout << "query count = " << to_string(results->GetCount()) << endl;
-
-    unique_ptr<VibrateAsset> vibrateAsset = results->GetFirstObject();
-    if (vibrateAsset != nullptr && vibrateAsset->GetPath() != RINGTONE_DEFAULT_STR) {
-        string uriStr = VIBRATE_PATH_URI + RINGTONE_SLASH_CHAR + to_string(vibrateAsset->GetId());
-        Uri ofUri(uriStr);
-        RingtoneDataCommand cmdOpen(ofUri, VIBRATE_TABLE, RingtoneOperationType::OPEN);
-        dataManager->OpenFile(cmdOpen, RINGTONE_FILEMODE_READWRITE);
+    auto fd = dataManager->OpenFile(cmdOpen, RINGTONE_FILEMODE_READONLY);
+    EXPECT_GE(fd, 0);
+    if (fd >= 0) {
+        close(fd);
     }
+    // 清理：删除本用例插入的记录与预置文件
+    auto rawRdb = g_uniStore->GetRaw();
+    if (rawRdb != nullptr) {
+        rawRdb->ExecuteSql("DELETE FROM " + VIBRATE_TABLE + " WHERE " + VIBRATE_COLUMN_VIBRATE_ID +
+            " = " + to_string(rowId));
+    }
+    RingtoneFileUtils::DeleteFile(vibrateFile);
+    RINGTONE_INFO_LOG("dataManager_OpenFile_Test_006::End");
 }
   
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Delete_Test_001, TestSize.Level0)
@@ -780,6 +829,102 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_GetOwner_Test_001, TestSize.Le
     dataManager->ClearRingtoneDataMgr();
     auto ret = dataManager->GetOwner();
     EXPECT_EQ(ret, nullptr);
+}
+HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Insert_Video_Test_001, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("dataManager_Insert_Video_Test_001::Start");
+    // Given: 视频铃声记录（media_type = VIDEO），数据文件位于铃声目录下
+    Uri uri(RINGTONE_PATH_URI);
+    DataShare::DataShareValuesBucket valuesBucket;
+    valuesBucket.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
+        "test_insert_video_library" + to_string(0) + MTP_FORMAT_MP4));
+    valuesBucket.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
+    valuesBucket.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>("video_test") + MTP_FORMAT_MP4);
+    valuesBucket.Put(RINGTONE_COLUMN_TITLE, static_cast<string>("video_test"));
+    valuesBucket.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_VIDEO));
+    RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
+    auto dataManager = RingtoneDataManager::GetInstance();
+    ASSERT_NE(dataManager, nullptr);
+    // When: 插入视频铃声（内部经过 CheckVideoRingtoneSize 校验空间与数量上限）
+    auto retVal = dataManager->Insert(cmd, valuesBucket);
+    // Then: 未达上限时插入成功，返回行 id
+    EXPECT_EQ((retVal > 0), true);
+    // Then: 数据库中可查询到该视频铃声记录
+    int errCode = 0;
+    RingtoneDataCommand cmdQuery(uri, RINGTONE_TABLE, RingtoneOperationType::QUERY);
+    DataShare::DataSharePredicates queryPredicates;
+    queryPredicates.EqualTo(RINGTONE_COLUMN_DISPLAY_NAME, "video_test.mp4");
+    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_MEDIA_TYPE } };
+    auto queryResultSet = dataManager->Query(cmdQuery, columns, queryPredicates, errCode);
+    ASSERT_NE(queryResultSet, nullptr);
+    shared_ptr<AbilityRuntime::DataShareResultSet> resultSet =
+        make_shared<AbilityRuntime::DataShareResultSet>(queryResultSet);
+    auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
+    EXPECT_EQ(results->GetCount(), 1);
+    // 清理: 删除本用例插入的视频铃声记录, 保证重复执行不累积残留数据
+    ASSERT_NE(g_uniStore, nullptr);
+    auto rawRdb = g_uniStore->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    EXPECT_EQ(rawRdb->ExecuteSql("DELETE FROM " + RINGTONE_TABLE + " WHERE " +
+        RINGTONE_COLUMN_DISPLAY_NAME + " = 'video_test.mp4'"), NativeRdb::E_OK);
+    RINGTONE_INFO_LOG("dataManager_Insert_Video_Test_001::retVal = %{public}d. End", retVal);
+}
+
+HWTEST_F(RingtoneDataManagerUnitTest, dataManager_CheckVideoRingtoneSize_Test_002, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("dataManager_CheckVideoRingtoneSize_Test_002::Start");
+    auto dataManager = RingtoneDataManager::GetInstance();
+    ASSERT_NE(dataManager, nullptr);
+    // Given: 空 ValuesBucket
+    Uri uri(RINGTONE_PATH_URI);
+    DataShare::DataShareValuesBucket emptyBucket;
+    RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
+    // When: value 为空
+    auto retVal = dataManager->CheckVideoRingtoneSize(cmd, emptyBucket);
+    // Then: 返回 E_INVALID_VALUES
+    EXPECT_EQ(retVal, E_INVALID_VALUES);
+    // Given: 非铃声表（VIBRATE 表）的命令，value 含任意字段
+    DataShare::DataShareValuesBucket valuesBucket;
+    valuesBucket.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING));
+    Uri vibrateUri(VIBRATE_PATH_URI);
+    RingtoneDataCommand vibrateCmd(vibrateUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
+    // When: 目标表不是铃声表
+    retVal = dataManager->CheckVideoRingtoneSize(vibrateCmd, valuesBucket);
+    // Then: 无需校验，直接返回 E_OK
+    EXPECT_EQ(retVal, E_OK);
+    // When: 铃声表但未设置 media_type 字段
+    retVal = dataManager->CheckVideoRingtoneSize(cmd, valuesBucket);
+    // Then: 字段缺失，返回 E_INVALID_VALUES
+    EXPECT_EQ(retVal, E_INVALID_VALUES);
+    // Given: audio 媒体类型 / 非法媒体类型
+    DataShare::DataShareValuesBucket audioBucket;
+    audioBucket.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
+    retVal = dataManager->CheckVideoRingtoneSize(cmd, audioBucket);
+    EXPECT_EQ(retVal, E_OK);
+    DataShare::DataShareValuesBucket invalidBucket;
+    invalidBucket.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(99));
+    retVal = dataManager->CheckVideoRingtoneSize(cmd, invalidBucket);
+    EXPECT_EQ(retVal, E_INVALID_VALUES);
+    RINGTONE_INFO_LOG("dataManager_CheckVideoRingtoneSize_Test_002::End");
+}
+
+HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Update_isUpdateSimCard_Test_001, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("dataManager_Update_isUpdateSimCard_Test_001::Start");
+    // Given: whereClause 为 isUpdateSimCard 的更新谓词（触发 CheckSimCard 分支）
+    DataShare::DataSharePredicates predicates;
+    predicates.SetWhereClause("isUpdateSimCard");
+    DataShare::DataShareValuesBucket valuesBucketUpdate;
+    valuesBucketUpdate.Put(RINGTONE_COLUMN_SHOT_TONE_TYPE, static_cast<int>(0));
+    Uri uri(RINGTONE_PATH_URI);
+    RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::UPDATE);
+    auto dataManager = RingtoneDataManager::GetInstance();
+    ASSERT_NE(dataManager, nullptr);
+    // When: 执行 isUpdateSimCard 更新
+    auto retVal = dataManager->Update(cmd, valuesBucketUpdate, predicates);
+    // Then: 该分支完成卡状态检查后直接返回 E_OK，不执行数据更新
+    EXPECT_EQ(retVal, E_OK);
+    RINGTONE_INFO_LOG("dataManager_Update_isUpdateSimCard_Test_001::retVal = %{public}d. End", retVal);
 }
 } // namespace Media
 } // namespace OHOS

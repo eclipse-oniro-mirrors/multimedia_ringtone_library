@@ -79,14 +79,18 @@ void RingtoneFetchResultTest::SetUpTestCase()
     EXPECT_NE(g_uniStore, nullptr);
     ret = g_uniStore->Init();
     EXPECT_EQ(ret, E_OK);
-    system("rm -rf /storage/cloud/files/");
-    system("mkdir /storage/cloud/files");
-    system("mkdir /storage/cloud/files/Ringtone");
+    // 仅清理本套件写入的产物，避免删除 /storage/cloud/files 下可能存在的预置/用户文件
+    system("rm -rf /storage/cloud/files/Ringtone");
+    system("rm -rf /storage/cloud/files/Vibrate");
+    system("mkdir -p /storage/cloud/files");
+    system("mkdir -p /storage/cloud/files/Ringtone");
 }
 
 void RingtoneFetchResultTest::TearDownTestCase()
 {
-    system("rm -rf /storage/cloud/files/");
+    // 仅清理本套件写入的产物，避免删除 /storage/cloud/files 下可能存在的预置/用户文件
+    system("rm -rf /storage/cloud/files/Ringtone");
+    system("rm -rf /storage/cloud/files/Vibrate");
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
     dataManager->ClearRingtoneDataMgr();
@@ -467,18 +471,25 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetObjectAtPosition_test_005, Test
     Uri uri(VIBRATE_PATH_URI);
     auto dataManager = RingtoneDataManager::GetInstance();
     ASSERT_NE(dataManager, nullptr);
-    g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
-        " VALUES (last_insert_rowid()+1, '/data/storage/el2/base/files/Ringtone/ringtones/Carme.ogg'," +
+    // 使用 MAX(vibrate_id)+1 生成主键并对插入结果断言：last_insert_rowid()+1 会与已有记录主键冲突导致静默插入失败
+    int32_t insertRet = g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
+        " VALUES ((SELECT IFNULL(MAX(vibrate_id),0)+1 FROM " + VIBRATE_TABLE + ")," +
+        " '/data/storage/el2/base/files/Ringtone/ringtones/Carme.ogg'," +
         " 26177, 'RingtoneTest.ogg', 'rainning', 'Chinese', 1, 1, 1505707241000, 1505707241846, 1505707241," +
         " 1, 0)");
-    g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
-        " VALUES (last_insert_rowid()+1, '/data/storage/el2/base/files/Ringtone/ringtones/Carme.ogg2'," +
+    ASSERT_EQ(insertRet, E_OK);
+    insertRet = g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
+        " VALUES ((SELECT IFNULL(MAX(vibrate_id),0)+1 FROM " + VIBRATE_TABLE + ")," +
+        " '/data/storage/el2/base/files/Ringtone/ringtones/Carme.ogg2'," +
         " 26177, 'RingtoneTest2.ogg', 'rainning', 'Chinese', 1, 1, 1505707241000, 1505707241846, 1505707241," +
         " 1, 0)");
-    g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
-        " VALUES (last_insert_rowid()+1, '/data/storage/el2/base/files/Ringtone/ringtones/Carme.ogg3'," +
+    ASSERT_EQ(insertRet, E_OK);
+    insertRet = g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
+        " VALUES ((SELECT IFNULL(MAX(vibrate_id),0)+1 FROM " + VIBRATE_TABLE + ")," +
+        " '/data/storage/el2/base/files/Ringtone/ringtones/Carme.ogg3'," +
         " 26177, 'RingtoneTest3.ogg', 'rainning', 'Chinese', 1, 1, 1505707241000, 1505707241846, 1505707241," +
         " 1, 0)");
+    ASSERT_EQ(insertRet, E_OK);
     RingtoneDataCommand cmdQuery(uri, VIBRATE_TABLE, RingtoneOperationType::QUERY);
     DataShare::DataSharePredicates queryPredicates;
     queryPredicates.EqualTo(VIBRATE_COLUMN_TITLE, static_cast<string>(RAINNING));
@@ -494,6 +505,8 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetObjectAtPosition_test_005, Test
     auto ringtoneObject = results->GetObjectAtPosition(0);
     ASSERT_NE(ringtoneObject, nullptr);
     results->Close();
+    // 清理本用例插入的记录，保证重复执行
+    g_uniStore->ExecuteSql("DELETE FROM " + VIBRATE_TABLE + " WHERE " + VIBRATE_COLUMN_DATA + " LIKE '%Carme.ogg%'");
     RINGTONE_INFO_LOG("fetchResult_GetObjectAtPosition_test_005 end.");
 }
 
@@ -641,6 +654,19 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_IsAtLastRow_test_003, TestSize.Lev
     Uri uri(VIBRATE_PATH_URI);
     auto dataManager = RingtoneDataManager::GetInstance();
     ASSERT_NE(dataManager, nullptr);
+    // 自预置 'rainning' 振动记录（使用 MAX+1 生成主键并断言插入成功，不依赖其他用例的残留数据）
+    int32_t insertRet = g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
+        " VALUES ((SELECT IFNULL(MAX(vibrate_id),0)+1 FROM " + VIBRATE_TABLE + ")," +
+        " '/data/storage/el2/base/files/Ringtone/ringtones/isatlastrow_003.ogg'," +
+        " 26177, 'IsAtLastRow003.ogg', 'rainning', 'Chinese', 1, 1, 1505707241000, 1505707241846, 1505707241," +
+        " 1, 0)");
+    ASSERT_EQ(insertRet, E_OK);
+    insertRet = g_uniStore->ExecuteSql("INSERT INTO " + VIBRATE_TABLE +
+        " VALUES ((SELECT IFNULL(MAX(vibrate_id),0)+1 FROM " + VIBRATE_TABLE + ")," +
+        " '/data/storage/el2/base/files/Ringtone/ringtones/isatlastrow_003_b.ogg'," +
+        " 26177, 'IsAtLastRow003b.ogg', 'rainning', 'Chinese', 1, 1, 1505707241000, 1505707241846, 1505707241," +
+        " 1, 0)");
+    ASSERT_EQ(insertRet, E_OK);
 
     RingtoneDataCommand cmdQuery(uri, VIBRATE_TABLE, RingtoneOperationType::QUERY);
     DataShare::DataSharePredicates queryPredicates;
@@ -659,6 +685,9 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_IsAtLastRow_test_003, TestSize.Lev
     bool ret = results->IsAtLastRow();
     EXPECT_TRUE(ret);
     results->Close();
+    // 清理本用例插入的记录，保证重复执行
+    g_uniStore->ExecuteSql("DELETE FROM " + VIBRATE_TABLE + " WHERE " + VIBRATE_COLUMN_DATA +
+        " LIKE '%isatlastrow_003%'");
     RINGTONE_INFO_LOG("fetchResult_IsAtLastRow_test_003 end.");
 }
 

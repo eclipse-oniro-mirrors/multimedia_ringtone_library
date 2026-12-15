@@ -45,13 +45,17 @@ void RingtoneUnitTestUtils::Init()
 
 void RingtoneUnitTestUtils::InitRootDirs()
 {
-    system("mkdir /storage/cloud/files");
-    system("mkdir /storage/cloud/files/Ringtone");
+    system("mkdir -p /storage/cloud/files");
+    system("mkdir -p /storage/cloud/files/Ringtone");
 }
 
 void RingtoneUnitTestUtils::CleanTestFiles()
 {
-    system("rm -rf /storage/cloud/files/");
+    // 仅清理各测试套写入的产物，避免删除 /storage/cloud/files 下可能存在的预置/用户文件
+    system("rm -rf /storage/cloud/files/Ringtone");
+    system("rm -rf /storage/cloud/files/Vibrate");
+    system("rm -f /storage/cloud/files/.nomedia");
+    system("rm -f /storage/cloud/files/open.ogg");
 }
 
 bool RingtoneUnitTestUtils::CreateFileFS(const string &filePath)

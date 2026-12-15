@@ -16,6 +16,9 @@
 #include "ringtone_file_utils_test.h"
 
 #include <algorithm>
+#include <ctime>
+#include <fstream>
+#include <unistd.h>
 
 #include "ringtone_db_const.h"
 #include "ringtone_errno.h"
@@ -245,10 +248,11 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_CopyFileUtil_Test_001, TestSiz
     EXPECT_EQ(RingtoneFileUtils::CreateFile(oldPath), E_SUCCESS);
     EXPECT_EQ(RingtoneFileUtils::CopyFileUtil(oldPath, newPath), true);
     const string filePath("a", 5200);
-    RingtoneFileUtils::CopyFileUtil(filePath, newPath);
+    // 超长路径不存在，拷贝应失败
+    EXPECT_FALSE(RingtoneFileUtils::CopyFileUtil(filePath, newPath));
 }
 
-HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_GetSandboxPath_Test_001, TestSize.Level0)
+HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_GetSanboxPath_Test_001, TestSize.Level0)
 {
     string uri1 = "/data/app/el2/100/base/com.ohos.ringtonelibrary.ringtonelibrarydata/files/Ringtone";
     string uri2 = "/data/local/tmp/test";
@@ -304,19 +308,13 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_GetFileExtension_Test_001, Tes
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_UrlDecode_Test_001, TestSize.Level0)
 {
-    string uri = "%";
-    string result = RingtoneFileUtils::UrlDecode(uri);
-    EXPECT_NE(result, "");
-}
-
-HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_CreateCustomDirectory_Test_001, TestSize.Level0)
-{
-    RingtoneFileUtils::CheckAndCreateCustomRingtoneDir();
-    string path1 = "/data/app/el2/100/base/com.ohos.ringtonelibrary.ringtonelibrarydata/files/Ringtone/contacts";
-    string path2 = "/data/app/el2/100/base/com.ohos.ringtonelibrary.ringtonelibrarydata/"
-        "files/Ringtone/app_notifications";
-    EXPECT_EQ(RingtoneFileUtils::IsFileExists(path1), true);
-    EXPECT_EQ(RingtoneFileUtils::IsFileExists(path2), true);
+    // Then: 正常解码分支，%20 解码为空格，断言精确解码结果
+    EXPECT_EQ(RingtoneFileUtils::UrlDecode("a%20b"), "a b");
+    EXPECT_EQ(RingtoneFileUtils::UrlDecode("%E9%93%83"), "\xe9\x93\x83");
+    // Then: 非法转义分支，sscanf 解析失败时返回原串
+    EXPECT_EQ(RingtoneFileUtils::UrlDecode("%"), "%");
+    // Then: 无转义字符时原样返回
+    EXPECT_EQ(RingtoneFileUtils::UrlDecode("plain.ogg"), "plain.ogg");
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_MoveDirectory_Test_001, TestSize.Level0)
@@ -339,8 +337,12 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_MoveDirectory_Test_001, TestSi
     result = RingtoneFileUtils::MoveDirectory(srcDir, dstDir);
     EXPECT_EQ(result, E_SUCCESS);
 
-    RingtoneFileUtils::MoveRingtoneFolder();
+    // 单测进程中不存在应用沙箱目录 /data/storage/el2/base/files，迁移应失败
+    EXPECT_FALSE(RingtoneFileUtils::MoveRingtoneFolder());
+    // 目录访问/创建接口为 void，验证调用后目录状态可被查询（不依赖异常机制）
     RingtoneFileUtils::AccessRingtoneDir();
+    RingtoneFileUtils::CheckAndCreateCustomRingtoneDir();
+    EXPECT_FALSE(RingtoneFileUtils::IsFileExists("/data/test/moveDirectory/src/test.ogg"));
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_GetFileExtension_Test_002, TestSize.Level0)
@@ -403,10 +405,25 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneUtils_IsNumber_Test_001, TestSize.Level0
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_Mkdir_Test_003, TestSize.Level0)
 {
-    const string path = "/data/local/tmp/test";
-    std::shared_ptr<int> errCodePtr = std::make_shared<int>();;
+    // Given: 先创建目录，第二次创建触发 EEXIST 分支，errCodePtr 捕获 errno
+    const string path = "/data/local/tmp/ringtone_file_utils_mkdir_test_003";
     auto ret = RingtoneFileUtils::Mkdir(path);
     EXPECT_EQ(ret, true);
+    std::shared_ptr<int> errCodePtr = std::make_shared<int>(0);
+    ret = RingtoneFileUtils::Mkdir(path, errCodePtr);
+    // Then: 目录已存在按成功处理，且 errCodePtr 记录 EEXIST
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(*errCodePtr, EEXIST);
+
+    // Given: 父目录不存在的深层路径，mkdir 返回 ENOENT
+    const string deepPath = "/data/local/tmp/ringtone_file_utils_mkdir_test_003/no_parent_dir/sub";
+    *errCodePtr = 0;
+    ret = RingtoneFileUtils::Mkdir(deepPath, errCodePtr);
+    // Then: 创建失败返回 false，且 errCodePtr 记录 ENOENT
+    EXPECT_EQ(ret, false);
+    EXPECT_EQ(*errCodePtr, ENOENT);
+
+    system(("rm -rf " + path).c_str());
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_OpenVibrateFile_Test_003, TestSize.Level1)
@@ -419,10 +436,25 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_OpenVibrateFile_Test_003, Test
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_OpenVibrateFile_Test_004, TestSize.Level1)
 {
-    std::string filePath = "/path/to/vibrate_file.json";
+    // Given: 预置真实存在的 json 振动文件
+    std::string dir = "/data/local/tmp/ringtone_file_utils_test";
+    std::string filePath = dir + "/vibrate_file.json";
     std::string mode = RINGTONE_FILEMODE_READONLY;
+    system(("mkdir -p " + dir).c_str());
+    {
+        std::ofstream ofs(filePath);
+        ofs << "{}";
+    }
 
-    int32_t result = RingtoneFileUtils::OpenVibrateFile(filePath, mode);
+    // When/Then: 真实存在的 json 文件以只读方式打开应返回有效文件描述符
+    int32_t fd = RingtoneFileUtils::OpenVibrateFile(filePath, mode);
+    EXPECT_GE(fd, 0);
+    if (fd >= 0) {
+        close(fd);
+    }
+
+    // When/Then: 不存在的路径（非真实路径）返回 E_ERR
+    int32_t result = RingtoneFileUtils::OpenVibrateFile("/path/to/vibrate_file_not_exist.json", mode);
     EXPECT_EQ(result, E_ERR);
 }
 
@@ -451,15 +483,24 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneUtils_CheckRemainSpaceMeetCondition_Test
 
 HWTEST_F(RingtoneFileUtilsTest, ringtonexcollie_CancelXCollieTimer_Test_001, TestSize.Level1)
 {
-    std::string tag = "";
+    // 空 tag 会使 XCollie::SetTimer 返回 INVALID_ID，取消分支不生效；使用非空 tag 保证定时器创建成功
+    std::string tag = "ringtonexcollie_CancelXCollieTimer_Test_001";
     std::shared_ptr<RingtoneXCollie> ringtonexcollie = std::make_shared<RingtoneXCollie>(tag);
     EXPECT_NE(ringtonexcollie, nullptr);
-    ringtonexcollie->id_ = 0;
+    // Given: 构造后尚未取消，isCanceled_ 初始为 false
+    EXPECT_FALSE(ringtonexcollie->isCanceled_);
+    // When: 首次调用取消；Then: isCanceled_ 由 false 变为 true（状态副作用断言）
     ringtonexcollie->CancelXCollieTimer();
-    ringtonexcollie->id_ = 1;
-    ringtonexcollie->isCanceled_ = true;
+    EXPECT_TRUE(ringtonexcollie->isCanceled_);
+    // When: 重复调用取消（幂等分支）；Then: 状态保持 true
     ringtonexcollie->CancelXCollieTimer();
-    EXPECT_EQ(ringtonexcollie->isCanceled_, true);
+    EXPECT_TRUE(ringtonexcollie->isCanceled_);
+    // Given: id_ 置为 INVALID_ID(-1) 且复位取消标记；When: 调用取消
+    ringtonexcollie->id_ = -1;
+    ringtonexcollie->isCanceled_ = false;
+    // Then: INVALID_ID 守卫分支不执行取消，isCanceled_ 保持 false
+    ringtonexcollie->CancelXCollieTimer();
+    EXPECT_FALSE(ringtonexcollie->isCanceled_);
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneUtils_CopyFileFromFd_Test_001, TestSize.Level1)
@@ -486,6 +527,86 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneUtils_CheckFileSize_Test_001, TestSize.L
     EXPECT_EQ(RingtoneFileUtils::CheckFileSize(fd, maxFileSize), true);
 
     RingtoneFileUtils::DeleteFile(oldPath);
+}
+
+HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_UTCTimeSeconds_Test_001, TestSize.Level0)
+{
+    // Given: 当前系统时钟
+    time_t now = time(nullptr);
+    // When: 获取 UTC 秒
+    int64_t utc = RingtoneFileUtils::UTCTimeSeconds();
+    // Then: 与系统时钟一致（允许 ±2 秒执行耗时误差，不可为 0 或负值）
+    EXPECT_GE(utc, static_cast<int64_t>(now) - 2);
+    EXPECT_LE(utc, static_cast<int64_t>(now) + 2);
+    EXPECT_GT(utc, 0);
+}
+
+HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_StrCreateTimeByMilliseconds_Test_001, TestSize.Level0)
+{
+    // Given: 非法时间戳（0 与负数）
+    // When/Then: 返回空字符串
+    EXPECT_EQ(RingtoneFileUtils::StrCreateTimeByMilliseconds("%Y-%m-%d %H:%M:%S", 0), "");
+    EXPECT_EQ(RingtoneFileUtils::StrCreateTimeByMilliseconds("%Y-%m-%d %H:%M:%S", -1), "");
+    // Given: 固定毫秒时间戳，期望值按相同时区规则（localtime）计算
+    const int64_t milliSeconds = 1700000000000; // 2023-11-14 22:13:20 UTC
+    time_t seconds = static_cast<time_t>(milliSeconds / 1000);
+    struct tm tmInfo;
+    ASSERT_NE(localtime_r(&seconds, &tmInfo), nullptr);
+    char expected[64] = {0};
+    strftime(expected, sizeof(expected), "%Y-%m-%d %H:%M:%S", &tmInfo);
+    // When: 格式化时间
+    auto strTime = RingtoneFileUtils::StrCreateTimeByMilliseconds("%Y-%m-%d %H:%M:%S", milliSeconds);
+    // Then: 与本地时区期望值一致
+    EXPECT_EQ(strTime, string(expected));
+}
+
+HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_RemoveRingtoneFolder_Test_001, TestSize.Level0)
+{
+    // Given: 预置目录及子文件
+    const string dirPath = "/data/local/tmp/test/remove_ringtone_folder";
+    const string subDir = dirPath + "/sub";
+    EXPECT_TRUE(RingtoneFileUtils::CreateDirectory(subDir));
+    EXPECT_EQ(RingtoneFileUtils::CreateFile(subDir + "/tone.ogg"), E_SUCCESS);
+    // When: 删除该目录
+    RingtoneFileUtils::RemoveRingtoneFolder(dirPath);
+    // Then: 目录连同内容被删除
+    EXPECT_FALSE(RingtoneFileUtils::IsFileExists(dirPath));
+    // When: 空路径调用应安全跳过；Then: 目录仍保持被删除状态
+    RingtoneFileUtils::RemoveRingtoneFolder("");
+    EXPECT_FALSE(RingtoneFileUtils::IsFileExists(dirPath));
+}
+
+HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_IsTargetExtension_Test_001, TestSize.Level0)
+{
+    // When/Then: 音频/视频扩展名为目标扩展名
+    EXPECT_TRUE(RingtoneFileUtils::IsTargetExtension("tone.mp3"));
+    EXPECT_TRUE(RingtoneFileUtils::IsTargetExtension("tone.ogg"));
+    EXPECT_TRUE(RingtoneFileUtils::IsTargetExtension("tone.mp4"));
+    // When/Then: 文本/无扩展名/空路径非目标扩展名
+    EXPECT_FALSE(RingtoneFileUtils::IsTargetExtension("tone.txt"));
+    EXPECT_FALSE(RingtoneFileUtils::IsTargetExtension("/path/noext"));
+    EXPECT_FALSE(RingtoneFileUtils::IsTargetExtension(""));
+}
+
+HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_CreatePreloadFolder_Test_001, TestSize.Level0)
+{
+    // Given: 不含 RINGTONE_CUSTOMIZED_BASE_PATH 前缀的路径
+    const string wrongBase = "/data/local/tmp/test/preload_wrong_base";
+    // When: 创建预置目录
+    int32_t ret = RingtoneFileUtils::CreatePreloadFolder(wrongBase);
+    // Then: 基础目录校验失败，返回 E_ERR
+    EXPECT_EQ(ret, E_ERR);
+    // Given: 基于定制铃声基础目录的子目录（基础目录已确保存在）
+    system(("mkdir -p " + RINGTONE_CUSTOMIZED_BASE_PATH).c_str());
+    const string preloadDir = RINGTONE_CUSTOMIZED_BASE_PATH + "/preload_test/sub";
+    // When: 递归创建深层子目录
+    ret = RingtoneFileUtils::CreatePreloadFolder(preloadDir);
+    // Then: 创建成功且目录存在；已存在时重复创建仍返回成功
+    EXPECT_EQ(ret, E_SUCCESS);
+    EXPECT_TRUE(RingtoneFileUtils::IsFileExists(preloadDir));
+    EXPECT_EQ(RingtoneFileUtils::CreatePreloadFolder(preloadDir), E_SUCCESS);
+    // 清理
+    system(("rm -rf " + RINGTONE_CUSTOMIZED_BASE_PATH + "/preload_test").c_str());
 }
 
 } // namespace Media

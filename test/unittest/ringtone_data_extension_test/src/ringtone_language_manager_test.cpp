@@ -14,6 +14,8 @@
  */
 #include "ringtone_language_manager_test.h"
 
+#include <fstream>
+
 #include "ability_context_impl.h"
 #include "parameter.h"
 #include "rdb_helper.h"
@@ -384,21 +386,21 @@ HWTEST_F(RingtoneLanguageManagerTest, languageManager_SyncAssetLanguage_test_003
  * SubFunction: NA
  * FunctionPoints: NA
  * EnvConditions: NA
- * CaseDescription: Test SyncAssetLanguage when persist system language is en-Latn-US
+ * CaseDescription: Test SyncAssetLanguage when persist system language is unsupported (fr-FR)
  */
 HWTEST_F(RingtoneLanguageManagerTest, languageManager_SyncAssetLanguage_test_004, TestSize.Level0)
 {
     char paramValue[TEST_SYSPARA_SIZE] = {0};
     auto langMgr = RingtoneLanguageManager::GetInstance();
     EXPECT_NE(langMgr, nullptr);
-    SetParameter(TEST_LANGUAGE_KEY, TEST_CHINESE_ABBREVIATION);
+    // 非中文系统语言（fr-FR）应被同步归一化为英文
+    SetParameter(TEST_LANGUAGE_KEY, "fr-FR");
     GetParameter(TEST_LANGUAGE_KEY, "", paramValue, TEST_SYSPARA_SIZE);
     string language = langMgr->GetSystemLanguage();
-    EXPECT_EQ(language, TEST_CHINESE_ABBREVIATION);
+    EXPECT_EQ(language, "fr-FR");
     cout << "language = " << language << endl;
     langMgr->SyncAssetLanguage();
-    language = langMgr->GetSystemLanguage();
-    EXPECT_EQ(langMgr->systemLanguage_, language);
+    EXPECT_EQ(langMgr->systemLanguage_, TEST_ENGLISH_ABBREVIATION);
 }
 
 /*
@@ -443,6 +445,92 @@ HWTEST_F(RingtoneLanguageManagerTest, languageManager_ParseMultilingualXml_test_
     ResourceFileType resourceFileType = VIBRATION_FILE;
     auto ret = langMgr->ParseMultilingualXml(rootNode, resourceFileType);
     EXPECT_EQ(ret, true);
+}
+HWTEST_F(RingtoneLanguageManagerTest, languageManager_ReadMultilingualResources_test_002, TestSize.Level0)
+{
+    // Given: 预置合法的铃声多语言 XML 资源文件
+    const std::string dir = "/data/local/tmp/ringtone_language_manager_test";
+    const std::string filePath = dir + "/ringtone_multilingual.xml";
+    system(("mkdir -p " + dir).c_str());
+    {
+        std::ofstream ofs(filePath);
+        ofs << "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            << "<RingtoneList>"
+            << "<Language type=\"zh-Hans\">"
+            << "<Ring resource_name=\"candy\" title=\"糖果\"/>"
+            << "<Ring resource_name=\"maze\" title=\"迷宫\"/>"
+            << "</Language>"
+            << "</RingtoneList>";
+    }
+    auto langMgr = RingtoneLanguageManager::GetInstance();
+    ASSERT_NE(langMgr, nullptr);
+    // When: 以铃声资源类型读取多语言资源
+    bool ret = langMgr->ReadMultilingualResources(filePath, RINGTONE_FILE);
+    // Then: 解析成功且翻译映射表填充正确
+    EXPECT_TRUE(ret);
+    EXPECT_EQ(langMgr->ringtoneTranslate_["zh-Hans"]["candy"], "糖果");
+    EXPECT_EQ(langMgr->ringtoneTranslate_["zh-Hans"]["maze"], "迷宫");
+}
+
+HWTEST_F(RingtoneLanguageManagerTest, languageManager_ReadMultilingualResources_test_003, TestSize.Level0)
+{
+    // Given: 预置根节点名不匹配的 XML（铃声资源类型要求根节点为 RingtoneList）
+    const std::string dir = "/data/local/tmp/ringtone_language_manager_test";
+    const std::string filePath = dir + "/root_mismatch.xml";
+    system(("mkdir -p " + dir).c_str());
+    {
+        std::ofstream ofs(filePath);
+        ofs << "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            << "<VibrationList>"
+            << "<Language type=\"zh-Hans\">"
+            << "<Ring resource_name=\"candy\" title=\"糖果\"/>"
+            << "</Language>"
+            << "</VibrationList>";
+    }
+    auto langMgr = RingtoneLanguageManager::GetInstance();
+    ASSERT_NE(langMgr, nullptr);
+    // When: 以铃声资源类型读取
+    bool ret = langMgr->ReadMultilingualResources(filePath, RINGTONE_FILE);
+    // Then: 根节点校验失败
+    EXPECT_FALSE(ret);
+}
+
+HWTEST_F(RingtoneLanguageManagerTest, languageManager_ReadMultilingualResources_test_004, TestSize.Level0)
+{
+    auto langMgr = RingtoneLanguageManager::GetInstance();
+    ASSERT_NE(langMgr, nullptr);
+    // Given: 预置合法的振动多语言 XML（子节点名须为 vibrtion）
+    const std::string dir = "/data/local/tmp/ringtone_language_manager_test";
+    const std::string validPath = dir + "/vibration_multilingual.xml";
+    const std::string invalidPath = dir + "/vibration_child_mismatch.xml";
+    system(("mkdir -p " + dir).c_str());
+    {
+        std::ofstream ofs(validPath);
+        ofs << "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            << "<VibrationList>"
+            << "<Language type=\"zh-Hans\">"
+            << "<vibrtion resource_name=\"candy\" title=\"糖果\"/>"
+            << "</Language>"
+            << "</VibrationList>";
+    }
+    {
+        std::ofstream ofs(invalidPath);
+        ofs << "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            << "<VibrationList>"
+            << "<Language type=\"zh-Hans\">"
+            << "<Ring resource_name=\"candy\" title=\"糖果\"/>"
+            << "</Language>"
+            << "</VibrationList>";
+    }
+    // When: 读取合法振动资源
+    bool ret = langMgr->ReadMultilingualResources(validPath, VIBRATION_FILE);
+    // Then: 解析成功且振动翻译映射表填充正确
+    EXPECT_TRUE(ret);
+    EXPECT_EQ(langMgr->vibrationTranslate_["zh-Hans"]["candy"], "糖果");
+    // When: 子节点名不匹配
+    ret = langMgr->ReadMultilingualResources(invalidPath, VIBRATION_FILE);
+    // Then: 子节点校验失败
+    EXPECT_FALSE(ret);
 }
 } // namespace Media
 } // namespace OHOS

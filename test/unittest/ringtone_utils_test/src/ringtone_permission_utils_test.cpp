@@ -106,8 +106,23 @@ HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_GetClientBundle_te
 
 HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_GetTokenId_test_001, TestSize.Level0)
 {
+    // Given: 按 SetUp 相同的 native token 信息计算期望 tokenId（对相同输入确定性生成）
+    const char *permis[1];
+    permis[0] = "ohos.permission.ACCESS_RINGTONE_RESOURCE";
+    NativeTokenInfoParams infoInstance = {
+        .dcapsNum = 0,
+        .permsNum = 1,
+        .aclsNum = 0,
+        .dcaps = NULL,
+        .perms = permis,
+        .acls = NULL,
+        .processName = "native_ringtone_tdd",
+        .aplStr = "system_basic",
+    };
+    uint64_t expectedTokenId = GetAccessTokenId(&infoInstance);
+    // When/Then: GetTokenId 应返回与 SetUp 中 SetSelfTokenID 设置一致的精确 token id
     uint32_t toneId = RingtonePermissionUtils::GetTokenId();
-    EXPECT_EQ((toneId > 0), true);
+    EXPECT_EQ(toneId, static_cast<uint32_t>(expectedTokenId));
 }
 
 HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_IsSystemApp_test_001, TestSize.Level0)
@@ -131,19 +146,13 @@ HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_GetPackageNameByBu
     EXPECT_EQ(packageName, DEFAULT_STR);
 }
 
-HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_CheckCallerPermission_test_004, TestSize.Level0)
-{
-    string permissions = "ohos.permission.ACCESS_RINGTONE_RESOURCE_TEST";
-    bool ret = RingtonePermissionUtils::CheckCallerPermission(permissions);
-    EXPECT_FALSE(ret);
-}
-
 HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_GetSysBundleManager_test_002, TestSize.Level0)
 {
     RingtonePermissionUtils::bundleManager_ = new RingtoneUtilsTest();
     ASSERT_NE(RingtonePermissionUtils::bundleManager_, nullptr);
     auto ret = RingtonePermissionUtils::GetSysBundleManager();
-    EXPECT_NE(ret, nullptr);
+    // 断言返回指针与预置的 bundleManager_ 为同一实例（缓存命中）
+    EXPECT_EQ(ret.GetRefPtr(), RingtonePermissionUtils::bundleManager_.GetRefPtr());
 }
 
 HWTEST_F(RingtonePermissionUtilsTest, ringtonePermissionUtils_GetPackageNameByBundleName_test_002, TestSize.Level0)

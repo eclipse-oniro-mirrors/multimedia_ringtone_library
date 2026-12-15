@@ -47,9 +47,8 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
     "${RINGTONE_RESTORE_PATH}/src/ringtone_restore_napi.cpp",
     "../ringtone_unittest_utils/src/ringtone_unittest_utils.cpp",
     "./src/ringtone_dualfwk_restore_test.cpp",
+    "./src/ringtone_esim_clone_test.cpp",
   ]
-
-  cflags = [ "-fno-access-control" ]
 
   configs = [ "//build/config/compiler:exceptions" ]
 
@@ -63,7 +62,6 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
 
   external_deps = [
     "ability_base:zuri",
-    "ability_runtime:ability_connect_callback_stub",
     "ability_runtime:ability_context_native",
     "ability_runtime:ability_manager",
     "ability_runtime:app_context",
@@ -98,6 +96,14 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
   ]
 
   defines = []
+
+  if (ringtone_core_service_enable) {
+    defines += [ "CORE_SERVICE_ENABLE" ]
+    external_deps += [
+      "core_service:libtel_common",
+      "core_service:tel_core_service_api",
+    ]
+  }
 
   sanitize = {
     cfi = true

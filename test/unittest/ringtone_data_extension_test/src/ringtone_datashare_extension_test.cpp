@@ -15,6 +15,9 @@
 
 #include "ringtone_datashare_extension_test.h"
 
+#include <fstream>
+#include <unistd.h>
+
 #include "ability_context_impl.h"
 #include "ability_handler.h"
 #include "ability_info.h"
@@ -45,6 +48,32 @@ namespace Media {
 static const char RINGTONE_RDB_SCANNER_FLAG_KEY[] = "RDBInitScanner";
 static const int RINGTONE_RDB_SCANNER_FLAG_KEY_TRUE = 1;
 static const int RINGTONE_RDB_SCANNER_FLAG_KEY_FALSE = 0;
+
+namespace {
+const std::string EXTENSION_TEST_TMP_DIR = "/data/local/tmp/ringtone_datashare_extension_test";
+
+// 测试前置：初始化 RingtoneDataManager（先重置引用计数，确保 Init 后 refCnt_>=1，
+// 否则前序用例遗留的负引用计数会使 Insert 的已初始化检查返回 E_FAIL）
+void InitDataManagerForExtensionTest()
+{
+    auto dataManager = RingtoneDataManager::GetInstance();
+    ASSERT_NE(dataManager, nullptr);
+    dataManager->refCnt_ = 0;
+    auto stageContext = std::make_shared<AbilityRuntime::ContextImpl>();
+    auto abilityContextImpl = std::make_shared<OHOS::AbilityRuntime::AbilityContextImpl>();
+    ASSERT_NE(abilityContextImpl, nullptr);
+    abilityContextImpl->SetStageContext(stageContext);
+    EXPECT_EQ(dataManager->Init(abilityContextImpl), E_OK);
+}
+
+// 预置铃声目录（不预创建实体文件：Insert 链路的 CreateFile 对已存在文件返回 E_FILE_EXIST，
+// 实体文件由 Insert 创建；仅清理残留文件保证用例可重复执行）
+void PrepareRingtoneFile(const std::string &filePath)
+{
+    system(("mkdir -p " + EXTENSION_TEST_TMP_DIR).c_str());
+    unlink(filePath.c_str());
+}
+} // namespace
 
 void RingtoneDataShareExtensionTest::SetUpTestCase()
 {
@@ -98,23 +127,12 @@ HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_OnConnect_test_001, 
     mediaDataShare->OnStop();
     ret = mediaDataShare->OnConnect(want);
     EXPECT_EQ((ret != nullptr), true);
-}
-
-HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Insert_test_001, TestSize.Level0)
-{
-    const std::unique_ptr<AbilityRuntime::Runtime> runtime;
-    AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
-    mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
-    EXPECT_EQ(mediaDataShare != nullptr, true);
-
-    Uri uri(RINGTONE_PATH_URI);
-    AbilityRuntime::DataShareValuesBucket values;
-    auto ret = mediaDataShare->Insert(uri, values);
-    EXPECT_EQ(ret, E_COMMON_START);
-
-    Uri uriError(RINGTONE_URI);
-    ret = mediaDataShare->Insert(uriError, values);
-    EXPECT_EQ(ret, E_INVALID_URI);
+    // Then: 远端对象持有本 extension（GetOwner 业务行为验证，非仅非空断言）
+    EXPECT_EQ(remoteObject->GetOwner(), extension);
+    // Then: 分布式场景不支持，want 携带 deviceId 时 OnConnect 返回 nullptr
+    AAFwk::Want distributedWant;
+    distributedWant.SetDeviceId("remote_device");
+    EXPECT_EQ(mediaDataShare->OnConnect(distributedWant), nullptr);
 }
 
 HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Update_test_001, TestSize.Level0)
@@ -132,23 +150,6 @@ HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Update_test_001, Tes
 
     Uri uriError(RINGTONE_URI);
     ret = mediaDataShare->Update(uriError, predicates, values);
-    EXPECT_EQ(ret, E_INVALID_URI);
-}
-
-HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Delete_test_001, TestSize.Level0)
-{
-    const std::unique_ptr<AbilityRuntime::Runtime> runtime;
-    AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
-    mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
-    EXPECT_EQ(mediaDataShare != nullptr, true);
-
-    Uri uri(RINGTONE_PATH_URI);
-    const AbilityRuntime::DataSharePredicates predicates;
-    auto ret = mediaDataShare->Delete(uri, predicates);
-    EXPECT_EQ(ret, E_COMMON_START);
-
-    Uri uriError(RINGTONE_URI);
-    ret = mediaDataShare->Delete(uriError, predicates);
     EXPECT_EQ(ret, E_INVALID_URI);
 }
 
@@ -220,53 +221,36 @@ HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Query_Vibrate_test_0
     EXPECT_EQ(ret, nullptr);
 }
 
-HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_OpenFile_test_001, TestSize.Level0)
-{
-    const std::unique_ptr<AbilityRuntime::Runtime> runtime;
-    AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
-    mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
-    EXPECT_EQ(mediaDataShare != nullptr, true);
-
-    Uri uri(RINGTONE_PATH_URI);
-    auto ret = mediaDataShare->OpenFile(uri, RINGTONE_FILEMODE_READONLY);
-    EXPECT_EQ(ret, E_INVALID_VALUES);
-
-    Uri uriError(RINGTONE_URI);
-    ret = mediaDataShare->OpenFile(uriError, RINGTONE_FILEMODE_READONLY);
-    EXPECT_EQ(ret, E_INVALID_URI);
-}
-
 HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_DumpDataShareValueBucket_test_001, TestSize.Level0)
 {
     const std::unique_ptr<AbilityRuntime::Runtime> runtime;
     AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
     mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
     EXPECT_EQ(mediaDataShare != nullptr, true);
+    // 预置：初始化 DataManager（Insert 前置条件，否则返回 E_FAIL）
+    InitDataManagerForExtensionTest();
 
-    const string ringtoneUintType = "uint_type";
-    const string ringtoneBoolType = "bool_type";
-    const string ringtoneDoubleType = "double_type";
-    const string ringtoneVectorType = "vector_type";
+    // 值桶仅使用 ToneFiles 合法列（非法列名会透传到 RDB 导致插入失败），覆盖多类型值 Dump
     const int64_t addedTime = 1559276453;
-    const double doubleSize = 155.9276457;
-    std::vector<string> tabFields;
-    std::vector<uint8_t> ringtoneVec;
-    ringtoneVec.push_back(1);
-    tabFields.push_back(ringtoneUintType);
-    tabFields.push_back(RINGTONE_COLUMN_DATE_ADDED);
-    tabFields.push_back(RINGTONE_COLUMN_MIME_TYPE);
-    tabFields.push_back(ringtoneBoolType);
-    tabFields.push_back(ringtoneDoubleType);
-    tabFields.push_back(ringtoneVectorType);
+    const std::string testFile = EXTENSION_TEST_TMP_DIR + "/dump_values_bucket_test_001.mp3";
+    PrepareRingtoneFile(testFile);
     AbilityRuntime::DataShareValuesBucket value;
-    value.Put(ringtoneUintType, static_cast<uint8_t>(1));
+    value.Put(RINGTONE_COLUMN_DATA, testFile);
+    value.Put(RINGTONE_COLUMN_DISPLAY_NAME, std::string("dump_values_bucket_test_001.mp3"));
     value.Put(RINGTONE_COLUMN_DATE_ADDED, static_cast<int64_t>(addedTime));
-    value.Put(RINGTONE_COLUMN_MIME_TYPE, static_cast<string>(RINGTONE_CONTAINER_TYPE_OGG));
-    value.Put(ringtoneBoolType, static_cast<bool>(true));
-    value.Put(ringtoneDoubleType, static_cast<double>(doubleSize));
-    value.Put(ringtoneVectorType, static_cast<std::vector<uint8_t>>(ringtoneVec));
-    mediaDataShare->DumpDataShareValueBucket(tabFields, value);
-    EXPECT_EQ(mediaDataShare != nullptr, true);
+    value.Put(RINGTONE_COLUMN_MIME_TYPE, static_cast<std::string>(RINGTONE_CONTAINER_TYPE_OGG));
+    value.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
+    // DumpDataShareValueBucket为无返回值的日志打印函数，通过上层调用Insert覆盖该路径并断言业务结果
+    Uri uri(RINGTONE_PATH_URI);
+    int ret = mediaDataShare->Insert(uri, value);
+    EXPECT_GE(ret, 0);
+    // 清理：删除本用例插入的记录
+    if (ret >= 0) {
+        AbilityRuntime::DataSharePredicates predicates;
+        predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+        predicates.SetWhereArgs({std::to_string(ret)});
+        mediaDataShare->Delete(uri, predicates);
+    }
 }
 
 HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_IdExists_test_001, TestSize.Level0)
@@ -339,7 +323,10 @@ HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_GetUserId_test_001, 
 
     mediaDataShare->OnStop();
     mediaDataShare->RingtoneScanner();
-    mediaDataShare->GetUserId();
+    // Then: GetUserId 返回当前活跃系统帐号 ID，设备上存在活跃帐号时应为正值
+    int32_t userId = mediaDataShare->GetUserId();
+    EXPECT_GT(userId, 0);
+    // Then: 当前用户已注册（首次 CheckCurrentUser 追加注册后再次检查应命中）
     auto ret1 = mediaDataShare->CheckCurrentUser();
     EXPECT_EQ(ret1, true);
 }
@@ -382,6 +369,108 @@ HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_CheckRingtoneDbDefau
     mediaDataShare->CheckRingtoneDbDefaultSettings();
     int isScanner = prefs->GetInt(RINGTONE_RDB_SCANNER_FLAG_KEY, RINGTONE_RDB_SCANNER_FLAG_KEY_FALSE);
     EXPECT_EQ(isScanner, RINGTONE_RDB_SCANNER_FLAG_KEY_TRUE);
+}
+HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Delete_test_001, TestSize.Level0)
+{
+    // Given: 初始化 DataManager，预置实体文件与对应铃声记录
+    const std::unique_ptr<AbilityRuntime::Runtime> runtime;
+    AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
+    mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
+    ASSERT_NE(mediaDataShare, nullptr);
+    InitDataManagerForExtensionTest();
+    const std::string testFile = EXTENSION_TEST_TMP_DIR + "/delete_test_001.mp3";
+    PrepareRingtoneFile(testFile);
+    Uri uri(RINGTONE_PATH_URI);
+    AbilityRuntime::DataShareValuesBucket values;
+    values.Put(RINGTONE_COLUMN_DATA, testFile);
+    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, std::string("delete_test_001.mp3"));
+    // RINGTONE 表插入必须携带合法 media_type，否则被 CheckVideoRingtoneSize 拦截
+    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
+    int64_t rowId = mediaDataShare->Insert(uri, values);
+    ASSERT_GE(rowId, 0);
+    // When: 按条件删除该记录（DeleteFile 分支会先删除实体文件）
+    AbilityRuntime::DataSharePredicates predicates;
+    predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    predicates.SetWhereArgs({std::to_string(rowId)});
+    int32_t ret = mediaDataShare->Delete(uri, predicates);
+    // Then: 删除行数为 1，记录与实体文件均被删除
+    EXPECT_EQ(ret, 1);
+    auto uniStore = RingtoneRdbStore::GetInstance();
+    ASSERT_NE(uniStore, nullptr);
+    auto rawRdb = uniStore->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    auto resultSet = rawRdb->QuerySql("SELECT COUNT(*) FROM " + RINGTONE_TABLE + " WHERE " +
+        RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(rowId));
+    ASSERT_NE(resultSet, nullptr);
+    EXPECT_EQ(resultSet->GoToFirstRow(), E_OK);
+    int count = 0;
+    resultSet->GetInt(0, count);
+    resultSet->Close();
+    EXPECT_EQ(count, 0);
+    EXPECT_NE(access(testFile.c_str(), F_OK), 0);
+}
+
+HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_Delete_test_002, TestSize.Level0)
+{
+    // Given: Haptic2Tone 表不支持删除，非法 URI 无对应表
+    const std::unique_ptr<AbilityRuntime::Runtime> runtime;
+    AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
+    mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
+    ASSERT_NE(mediaDataShare, nullptr);
+    const AbilityRuntime::DataSharePredicates predicates;
+    // When: 对 Haptic2Tone 表执行删除
+    Uri hapticUri(HAPTIC_2_TONE_PATH_URI);
+    int32_t ret = mediaDataShare->Delete(hapticUri, predicates);
+    // Then: 拒绝删除，返回 E_INVALID_URI
+    EXPECT_EQ(ret, E_INVALID_URI);
+    // When: 对非法 URI 执行删除
+    Uri uriError(RINGTONE_URI);
+    ret = mediaDataShare->Delete(uriError, predicates);
+    // Then: URI 解析失败，返回 E_INVALID_URI
+    EXPECT_EQ(ret, E_INVALID_URI);
+}
+
+HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_OpenFile_test_001, TestSize.Level0)
+{
+    // Given: 初始化 DataManager，预置实体文件与对应铃声记录
+    const std::unique_ptr<AbilityRuntime::Runtime> runtime;
+    AbilityRuntime::RingtoneDataShareExtension *mediaDataShare;
+    mediaDataShare = AbilityRuntime::RingtoneDataShareExtension::Create(runtime);
+    ASSERT_NE(mediaDataShare, nullptr);
+    InitDataManagerForExtensionTest();
+    const std::string testFile = EXTENSION_TEST_TMP_DIR + "/openfile_test_001.mp3";
+    PrepareRingtoneFile(testFile);
+    Uri uri(RINGTONE_PATH_URI);
+    AbilityRuntime::DataShareValuesBucket values;
+    values.Put(RINGTONE_COLUMN_DATA, testFile);
+    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, std::string("openfile_test_001.mp3"));
+    // RINGTONE 表插入必须携带合法 media_type，否则被 CheckVideoRingtoneSize 拦截
+    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
+    int64_t rowId = mediaDataShare->Insert(uri, values);
+    ASSERT_GE(rowId, 0);
+    // When: 以只读模式通过记录 id 打开文件
+    Uri openUri(RINGTONE_PATH_URI + "/" + std::to_string(rowId));
+    int32_t fd = mediaDataShare->OpenFile(openUri, "r");
+    // Then: 返回有效的文件描述符
+    EXPECT_GE(fd, 0);
+    if (fd >= 0) {
+        close(fd);
+    }
+    // When: 打开不存在的记录 id
+    Uri absentUri(RINGTONE_PATH_URI + "/999999999");
+    int32_t ret = mediaDataShare->OpenFile(absentUri, "r");
+    // Then: 查询不到铃声资产，返回 E_INVALID_VALUES
+    EXPECT_EQ(ret, E_INVALID_VALUES);
+    // When: 使用非法 URI 打开文件
+    Uri uriError(RINGTONE_URI);
+    ret = mediaDataShare->OpenFile(uriError, "r");
+    // Then: URI 解析失败，返回 E_INVALID_URI
+    EXPECT_EQ(ret, E_INVALID_URI);
+    // 清理：删除本用例插入的记录
+    AbilityRuntime::DataSharePredicates predicates;
+    predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    predicates.SetWhereArgs({std::to_string(rowId)});
+    mediaDataShare->Delete(uri, predicates);
 }
 } // namespace Media
 } // namespace OHOS

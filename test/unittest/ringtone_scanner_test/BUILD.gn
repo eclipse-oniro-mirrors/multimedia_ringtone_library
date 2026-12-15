@@ -64,6 +64,7 @@ ohos_unittest("ringtone_scanner_unittest") {
     "c_utils:utils",
     "data_share:datashare_common",
     "data_share:datashare_provider",
+    "init:libbegetutil",
     "ipc:ipc_napi",
     "ipc:ipc_single",
     "libuv:uv",
