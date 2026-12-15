@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+
+import("//build/ohos.gni")
+import("//foundation/multimedia/ringtone_library/ringtone_library.gni")
+
+ohos_app("ringtone_extension_hap") {
+  build_profile = "./build-profile.json5"
+  build_level = "module"
+  build_modules = [ "entry" ]
+  assemble_type = "assembleHap"
+  sdk_home = "//prebuilts/ohos-sdk/linux"
+  sdk_type_name = [ "sdk.dir" ]
+  nodejs_path = "//vendor/huawei/binary/artifacts/build/commandline_tools/26.0.1.230/linux/command-line-tools/tool/node/bin/node"
+  ohpm_path = "vendor/huawei/binary/artifacts/build/commandline_tools/26.0.1.230/linux/command-line-tools/ohpm/bin/ohpm"
+  hvigor_home = "//vendor/huawei/binary/artifacts/build/commandline_tools/26.0.1.230/linux/command-line-tools/hvigor/bin"
+
+  publicity_file = "${RINGTONE_ROOT_PATH}/publicity.xml"
+  certificate_profile = "${RINGTONE_EXT_HAP_PATH}/signature/ringtonelibrary.p7b"
+  system_lib_deps = [
+    "${RINGTONE_SERVICES_PATH}:ringtone_data_extension",
+    "${RINGTONE_SERVICES_PATH}:ringtonerestore",
+  ]
+  hap_name = "Ringtone_Library_Ext"
+  part_name = "ringtone_library"
+  subsystem_name = "multimedia"
+  module_install_dir = "app/Ringtone_Library_Ext"
+  if (defined(sign_hap_py_path)) {
+    certificate_profile =
+        "${RINGTONE_EXT_HAP_PATH}/signature/ringtonelibrary_new.p7b"
+    key_alias = "HmosRingtoneLibrary V2"
+    private_key_path = "HmosRingtoneLibrary V2"
+    compatible_version = "12"
+  }
+}
