@@ -50,6 +50,8 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
     "./src/ringtone_esim_clone_test.cpp",
   ]
 
+  cflags = [ "-fno-access-control" ]
+
   configs = [ "//build/config/compiler:exceptions" ]
 
   deps = [
@@ -62,6 +64,7 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
 
   external_deps = [
     "ability_base:zuri",
+    "ability_runtime:ability_connect_callback_stub",
     "ability_runtime:ability_context_native",
     "ability_runtime:ability_manager",
     "ability_runtime:app_context",
