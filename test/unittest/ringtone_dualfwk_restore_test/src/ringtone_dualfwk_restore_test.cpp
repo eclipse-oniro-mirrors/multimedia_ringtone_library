@@ -338,7 +338,7 @@ HWTEST_F(RingtoneDualFwkRestoreTest, ringtone_VibrateSettingClone_test_0001, Tes
     string testVibrate1 = "emergency";
     string testVibrate2 = "emergency" + VIBRATE_FILE_SUFFIX;
     VibratePlayMode testVibrateMode1 = VIBRATE_PLAYMODE_CLASSIC;
-    conf.ringtone2="content://media/internal/audio/media/103?title=Huawei%20Tune%20Clean&canonical=1";
+    conf.ringtone2="content://media/internal/audio/media/103?title=Default%20Tune%20Clean&canonical=1";
     conf.message="content://media/internal/audio/media/66";
     conf.vibrateConf.ringtone = DUALFWK_CONF_VIBRATE_MODE_FOLLOW;
     conf.vibrateConf.ringtone2 = DUALFWK_CONF_VIBRATE_MODE_FOLLOW;
@@ -424,43 +424,46 @@ HWTEST_F(RingtoneDualFwkRestoreTest, ringtone_dualfwk_BuildMigrationSteps_test_0
     RINGTONE_INFO_LOG("ringtone_dualfwk_BuildMigrationSteps_test_0001 end");
 }
 
-HWTEST_F(RingtoneDualFwkRestoreTest, ringtone_dualfwk_ApplyMigration_test_0001, TestSize.Level0)
+namespace {
+// SimCardSetting 表主键为 (mode, ringtone_type)，INIT 数据已含 (1,1)；
+// 使用 ringtone_type=3 避免主键冲突，且目标 mode=4 无 (4,3) 行，
+// INSERT ... SELECT 可直接带 tone_file 复制，不依赖 UPDATE...FROM 的 SQLite 版本
+constexpr int32_t MIGRATE_SETTING_RINGTONE_TYPE = 3;
+const std::string MIGRATE_TONE_FILE = "migrate_test.ogg";
+const std::string MIGRATE_TONE_DATA = "/data/local/tmp/test/migrate_test.ogg";
+
+// 预清理历史残留（保证幂等）后预置卡1位铃声记录与 SimCardSetting 卡1配置，返回新插入记录 tone_id
+int64_t PrepareMigrationData(const std::shared_ptr<NativeRdb::RdbStore> &rdbStore)
 {
-    RINGTONE_INFO_LOG("ringtone_dualfwk_ApplyMigration_test_0001 start");
-    // Given: base db 预置卡1位铃声记录（tone_type 卡位图）与 SimCardSetting 卡1配置
-    g_restoreDualFwkService->localRdb_ = RingtoneRdbStore::GetInstance()->GetRaw();
-    auto rdbStore = g_restoreDualFwkService->GetBaseDb();
-    ASSERT_NE(rdbStore, nullptr);
-    // 预清理历史残留，保证幂等
     rdbStore->ExecuteSql("DELETE FROM " + RINGTONE_TABLE + " WHERE " + RINGTONE_COLUMN_DATA +
-        " = '/data/local/tmp/test/migrate_test.ogg'");
+        " = '" + MIGRATE_TONE_DATA + "'");
     rdbStore->ExecuteSql("DELETE FROM " + SIMCARD_SETTING_TABLE +
-        " WHERE " + SIMCARD_SETTING_COLUMN_TONE_FILE + " = 'migrate_test.ogg'" +
+        " WHERE " + SIMCARD_SETTING_COLUMN_TONE_FILE + " = '" + MIGRATE_TONE_FILE + "'" +
         " OR (" + SIMCARD_SETTING_COLUMN_MODE + " = " + std::to_string(SIMCARD_MODE_ESIM_1) +
-        " AND " + SIMCARD_SETTING_COLUMN_RINGTONE_TYPE + " = 3)");
+        " AND " + SIMCARD_SETTING_COLUMN_RINGTONE_TYPE + " = " +
+        std::to_string(MIGRATE_SETTING_RINGTONE_TYPE) + ")");
     NativeRdb::ValuesBucket toneValues;
-    toneValues.PutString(RINGTONE_COLUMN_DISPLAY_NAME, "migrate_test.ogg");
-    toneValues.PutString(RINGTONE_COLUMN_DATA, "/data/local/tmp/test/migrate_test.ogg");
+    toneValues.PutString(RINGTONE_COLUMN_DISPLAY_NAME, MIGRATE_TONE_FILE);
+    toneValues.PutString(RINGTONE_COLUMN_DATA, MIGRATE_TONE_DATA);
     toneValues.PutInt(RINGTONE_COLUMN_SHOT_TONE_TYPE, SIM_CARD_1_MASK);
     toneValues.PutInt(RINGTONE_COLUMN_RING_TONE_TYPE, SIM_CARD_1_MASK);
     int64_t toneId = -1;
-    ASSERT_EQ(rdbStore->Insert(toneId, RINGTONE_TABLE, toneValues), E_OK);
-    const std::string toneFile = "migrate_test.ogg";
-    // SimCardSetting 表主键为 (mode, ringtone_type)，INIT 数据已含 (1,1)；
-    // 使用 ringtone_type=3 避免主键冲突，且目标 mode=4 无 (4,3) 行，
-    // INSERT ... SELECT 可直接带 tone_file 复制，不依赖 UPDATE...FROM 的 SQLite 版本
-    const int32_t settingRingtoneType = 3;
+    EXPECT_EQ(rdbStore->Insert(toneId, RINGTONE_TABLE, toneValues), E_OK);
     const std::string insertSettingSql =
         "INSERT OR REPLACE INTO " + SIMCARD_SETTING_TABLE + " (" +
         SIMCARD_SETTING_COLUMN_MODE + ", " + SIMCARD_SETTING_COLUMN_RINGTONE_TYPE + ", " +
         SIMCARD_SETTING_COLUMN_TONE_FILE + ", " + SIMCARD_SETTING_COLUMN_VIBRATE_FILE + ", " +
         SIMCARD_SETTING_COLUMN_RING_MODE + ", " + SIMCARD_SETTING_COLUMN_VIBRATE_MODE + ") VALUES (" +
-        std::to_string(SIMCARD_MODE_1) + ", " + std::to_string(settingRingtoneType) + ", '" +
-        toneFile + "', '', 0, 0)";
-    ASSERT_EQ(rdbStore->ExecuteSql(insertSettingSql), E_OK);
-    // When: 执行卡1位到 eSIM1 位的迁移
-    g_restoreDualFwkService->ApplyMigration(SIM_CARD_1_MASK, ESIM_CARD_1_MASK);
-    // Then: 铃声记录卡位图叠加 eSIM1 位（0x01 -> 0x05）
+        std::to_string(SIMCARD_MODE_1) + ", " + std::to_string(MIGRATE_SETTING_RINGTONE_TYPE) + ", '" +
+        MIGRATE_TONE_FILE + "', '', 0, 0)";
+    EXPECT_EQ(rdbStore->ExecuteSql(insertSettingSql), E_OK);
+    return toneId;
+}
+
+// 校验迁移后铃声记录卡位图叠加 eSIM1 位（0x01 -> 0x05），且 SimCardSetting 表 eSIM1 位
+// 生成同 ringtone_type 的配置行，tone_file 已填充
+void VerifyMigrationResult(const std::shared_ptr<NativeRdb::RdbStore> &rdbStore, int64_t toneId)
+{
     auto resultSet = rdbStore->QuerySql("SELECT " + RINGTONE_COLUMN_SHOT_TONE_TYPE + ", " +
         RINGTONE_COLUMN_RING_TONE_TYPE + " FROM " + RINGTONE_TABLE + " WHERE " +
         RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(toneId));
@@ -473,23 +476,44 @@ HWTEST_F(RingtoneDualFwkRestoreTest, ringtone_dualfwk_ApplyMigration_test_0001, 
     resultSet->Close();
     EXPECT_EQ(shotToneType, SIM_CARD_1_MASK | ESIM_CARD_1_MASK);
     EXPECT_EQ(ringToneTypeValue, SIM_CARD_1_MASK | ESIM_CARD_1_MASK);
-    // Then: SimCardSetting 表 eSIM1 位生成同 ringtone_type 的配置行，tone_file 已填充
     auto settingSet = rdbStore->QuerySql("SELECT " + SIMCARD_SETTING_COLUMN_TONE_FILE + " FROM " +
         SIMCARD_SETTING_TABLE + " WHERE " + SIMCARD_SETTING_COLUMN_MODE + " = " +
         std::to_string(SIMCARD_MODE_ESIM_1) + " AND " + SIMCARD_SETTING_COLUMN_RINGTONE_TYPE + " = " +
-        std::to_string(settingRingtoneType));
+        std::to_string(MIGRATE_SETTING_RINGTONE_TYPE));
     ASSERT_NE(settingSet, nullptr);
     EXPECT_EQ(settingSet->GoToFirstRow(), E_OK);
     std::string migratedToneFile;
     settingSet->GetString(0, migratedToneFile);
     settingSet->Close();
-    EXPECT_EQ(migratedToneFile, toneFile);
-    // 清理：删除本用例预置与迁移生成的数据
+    EXPECT_EQ(migratedToneFile, MIGRATE_TONE_FILE);
+}
+
+// 清理预置与迁移生成的数据
+void CleanupMigrationData(const std::shared_ptr<NativeRdb::RdbStore> &rdbStore, int64_t toneId)
+{
     rdbStore->ExecuteSql("DELETE FROM " + RINGTONE_TABLE + " WHERE " + RINGTONE_COLUMN_TONE_ID + " = " +
         std::to_string(toneId));
     rdbStore->ExecuteSql("DELETE FROM " + SIMCARD_SETTING_TABLE + " WHERE " + SIMCARD_SETTING_COLUMN_TONE_FILE +
-        " = '" + toneFile + "' OR (" + SIMCARD_SETTING_COLUMN_MODE + " = " +
-        std::to_string(SIMCARD_MODE_ESIM_1) + " AND " + SIMCARD_SETTING_COLUMN_RINGTONE_TYPE + " = 3)");
+        " = '" + MIGRATE_TONE_FILE + "' OR (" + SIMCARD_SETTING_COLUMN_MODE + " = " +
+        std::to_string(SIMCARD_MODE_ESIM_1) + " AND " + SIMCARD_SETTING_COLUMN_RINGTONE_TYPE + " = " +
+        std::to_string(MIGRATE_SETTING_RINGTONE_TYPE) + ")");
+}
+} // namespace
+
+HWTEST_F(RingtoneDualFwkRestoreTest, ringtone_dualfwk_ApplyMigration_test_0001, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("ringtone_dualfwk_ApplyMigration_test_0001 start");
+    // Given: base db 预置卡1位铃声记录（tone_type 卡位图）与 SimCardSetting 卡1配置
+    g_restoreDualFwkService->localRdb_ = RingtoneRdbStore::GetInstance()->GetRaw();
+    auto rdbStore = g_restoreDualFwkService->GetBaseDb();
+    ASSERT_NE(rdbStore, nullptr);
+    int64_t toneId = PrepareMigrationData(rdbStore);
+    // When: 执行卡1位到 eSIM1 位的迁移
+    g_restoreDualFwkService->ApplyMigration(SIM_CARD_1_MASK, ESIM_CARD_1_MASK);
+    // Then: 铃声记录与 SimCardSetting 配置均迁移到 eSIM1 位
+    VerifyMigrationResult(rdbStore, toneId);
+    // 清理：删除本用例预置与迁移生成的数据
+    CleanupMigrationData(rdbStore, toneId);
     RINGTONE_INFO_LOG("ringtone_dualfwk_ApplyMigration_test_0001 end");
 }
 } // namespace Media

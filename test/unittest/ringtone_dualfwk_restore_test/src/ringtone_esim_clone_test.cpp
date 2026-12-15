@@ -24,9 +24,7 @@
 #include "ringtone_setting_manager.h"
 
 #define private public
-#define protected public
 #include "ringtone_dualfwk_restore.h"
-#undef protected
 #undef private
 
 using namespace testing::ext;
@@ -34,8 +32,34 @@ using namespace testing::ext;
 namespace OHOS {
 namespace Media {
 
+// 转发基类 protected 接口为 public，测试代码直接调用，替代 #define protected public
+// （C++ 关键字宏无法满足宏命名规范；private 成员访问仍依赖上面的 #define private public）
+class TestableDualFwkRestore : public RingtoneDualFwkRestore {
+public:
+    std::vector<NativeRdb::ValuesBucket> MakeInsertValues(std::vector<FileInfo> &infos)
+    {
+        return RingtoneRestoreBase::MakeInsertValues(infos);
+    }
+
+    void FlushSettings()
+    {
+        RingtoneRestoreBase::FlushSettings();
+    }
+
+    bool IsRingtoneSet(ToneSettingType toneType, SimcardMode simcard)
+    {
+        return RingtoneRestoreBase::IsRingtoneSet(toneType, simcard);
+    }
+};
+
 const std::string TEST_DB_DIR = "/data/test/ringtone_esim_clone_test/";
 const std::string TEST_DB_PATH = TEST_DB_DIR + RINGTONE_LIBRARY_DB_NAME;
+// 查询辅助函数统一使用的无效值哨兵（正常查询值均为非负枚举/整数）
+const int32_t INVALID_QUERY_VALUE = -999;
+// 测试库读连接数
+const int DEFAULT_READ_CON_SIZE = 5;
+// 测试用铃声文件大小
+const int64_t TEST_TONE_FILE_SIZE = 1024;
 
 class RingtoneEsimCloneTest : public testing::Test {
 public:
@@ -50,7 +74,7 @@ public:
     void DestroyTestDb();
 
     std::shared_ptr<NativeRdb::RdbStore> testRdb_ = nullptr;
-    std::unique_ptr<RingtoneDualFwkRestore> restore_ = nullptr;
+    std::unique_ptr<TestableDualFwkRestore> restore_ = nullptr;
 };
 
 void RingtoneEsimCloneTest::SetUpTestCase(void)
@@ -68,7 +92,7 @@ void RingtoneEsimCloneTest::SetUp()
     testRdb_ = CreateTestDb();
     ASSERT_NE(testRdb_, nullptr);
 
-    restore_ = std::make_unique<RingtoneDualFwkRestore>();
+    restore_ = std::make_unique<TestableDualFwkRestore>();
     ASSERT_NE(restore_, nullptr);
     // 将测试DB注入到restore对象的localRdb_中
     restore_->localRdb_ = testRdb_;
@@ -86,7 +110,7 @@ std::shared_ptr<NativeRdb::RdbStore> RingtoneEsimCloneTest::CreateTestDb()
     NativeRdb::RdbStoreConfig config(RINGTONE_LIBRARY_DB_NAME);
     config.SetPath(TEST_DB_PATH);
     config.SetBundleName(RINGTONE_BUNDLE_NAME);
-    config.SetReadConSize(5);
+    config.SetReadConSize(DEFAULT_READ_CON_SIZE);
     config.SetSecurityLevel(NativeRdb::SecurityLevel::S3);
 
     int32_t err;
@@ -133,11 +157,11 @@ int32_t QueryRingToneType(std::shared_ptr<NativeRdb::RdbStore> rdb, int32_t tone
 // 查询ToneFiles中指定tone_id的shot_tone_source_type
 int32_t QueryShotSourceType(std::shared_ptr<NativeRdb::RdbStore> rdb, int32_t toneId)
 {
-    if (rdb == nullptr) return -999;
+    if (rdb == nullptr) return INVALID_QUERY_VALUE;
     auto rs = rdb->QuerySql("SELECT " + RINGTONE_COLUMN_SHOT_TONE_SOURCE_TYPE + " FROM " + RINGTONE_TABLE +
         " WHERE " + RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(toneId));
-    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return -999;
-    int32_t val = -999;
+    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return INVALID_QUERY_VALUE;
+    int32_t val = INVALID_QUERY_VALUE;
     rs->GetInt(0, val);
     return val;
 }
@@ -1068,11 +1092,11 @@ int32_t QueryToneCountByCondition(std::shared_ptr<NativeRdb::RdbStore> rdb, cons
 // 辅助函数：查询ToneFiles中指定tone_id的source_type
 int32_t QuerySourceType(std::shared_ptr<NativeRdb::RdbStore> rdb, int32_t toneId)
 {
-    if (rdb == nullptr) return -999;
+    if (rdb == nullptr) return INVALID_QUERY_VALUE;
     auto rs = rdb->QuerySql("SELECT " + RINGTONE_COLUMN_SOURCE_TYPE + " FROM " + RINGTONE_TABLE +
         " WHERE " + RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(toneId));
-    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return -999;
-    int32_t val = -999;
+    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return INVALID_QUERY_VALUE;
+    int32_t val = INVALID_QUERY_VALUE;
     rs->GetInt(0, val);
     return val;
 }
@@ -1080,11 +1104,11 @@ int32_t QuerySourceType(std::shared_ptr<NativeRdb::RdbStore> rdb, int32_t toneId
 // 辅助函数：查询ToneFiles中指定tone_id的media_type
 int32_t QueryMediaType(std::shared_ptr<NativeRdb::RdbStore> rdb, int32_t toneId)
 {
-    if (rdb == nullptr) return -999;
+    if (rdb == nullptr) return INVALID_QUERY_VALUE;
     auto rs = rdb->QuerySql("SELECT " + RINGTONE_COLUMN_MEDIA_TYPE + " FROM " + RINGTONE_TABLE +
         " WHERE " + RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(toneId));
-    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return -999;
-    int32_t val = -999;
+    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return INVALID_QUERY_VALUE;
+    int32_t val = INVALID_QUERY_VALUE;
     rs->GetInt(0, val);
     return val;
 }
@@ -1185,8 +1209,9 @@ HWTEST_F(RingtoneEsimCloneTest, CleanESimData_UsedByNotification_NotFiltered, Te
 
 // ========== 15. skipSetting + MakeInsertValues + CheckSetting 集成测试 ==========
 
-// 测试子类：重写 OnPrepare 为空操作，使 MakeInsertValues 可在无文件系统环境下运行
-class TestDualFwkRestore : public RingtoneDualFwkRestore {
+// 测试子类：重写 OnPrepare 为空操作，使 MakeInsertValues 可在无文件系统环境下运行；
+// 基类改为 TestableDualFwkRestore 以复用 protected 接口的 public 转发
+class TestDualFwkRestore : public TestableDualFwkRestore {
 protected:
     bool OnPrepare(FileInfo &info, const std::string &destPath) override
     {
@@ -1214,7 +1239,7 @@ FileInfo MakeTestFileInfo(int32_t toneId, const std::string &displayName, int32_
     info.ringToneSourceType = ringToneSourceType;
     info.shotToneType = shotToneType;
     info.shotToneSourceType = shotToneSourceType;
-    info.size = 1024;
+    info.size = TEST_TONE_FILE_SIZE;
     info.mimeType = "audio/mpeg";
     return info;
 }
@@ -1222,11 +1247,11 @@ FileInfo MakeTestFileInfo(int32_t toneId, const std::string &displayName, int32_
 // 辅助函数：查询ToneFiles中指定tone_id的ring_tone_source_type
 int32_t QueryRingToneSourceType(std::shared_ptr<NativeRdb::RdbStore> rdb, int32_t toneId)
 {
-    if (rdb == nullptr) return -999;
+    if (rdb == nullptr) return INVALID_QUERY_VALUE;
     auto rs = rdb->QuerySql("SELECT " + RINGTONE_COLUMN_RING_TONE_SOURCE_TYPE + " FROM " + RINGTONE_TABLE +
         " WHERE " + RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(toneId));
-    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return -999;
-    int32_t val = -999;
+    if (rs == nullptr || rs->GoToFirstRow() != NativeRdb::E_OK) return INVALID_QUERY_VALUE;
+    int32_t val = INVALID_QUERY_VALUE;
     rs->GetInt(0, val);
     return val;
 }

@@ -32,14 +32,13 @@
 #include "ringtone_file_utils.h"
 #include "ringtone_log.h"
 #include "ringtone_rdbstore.h"
+#include "ringtone_unittest_store.h"
 
 using namespace std;
 using namespace testing::ext;
 
 namespace OHOS {
 namespace Media {
-// g_uniStore 定义于编入测试目标的 ringtone_data_manager.cpp，此处 extern 引用同一符号
-extern shared_ptr<RingtoneUnistore> g_uniStore;
 const string RINGTONE_LIBRARY_PATH = "/storage/cloud/files/Ringtone";
 const string VIBRATE_LIBRARY_PATH = "/storage/cloud/files/Vibrate";
 const string MTP_FORMAT_OGG = ".ogg"; // OGG audio files
@@ -356,6 +355,23 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Test_005, TestSize.Level
     RINGTONE_INFO_LOG("dataManager_Query_Test_005::End");
 }
 
+namespace {
+// 预置一条指定振动类型的测试记录，供振动查询用例使用
+void InsertVibrateTestRecord(int32_t vibrateType, const std::string &displayName)
+{
+    ASSERT_NE(g_uniStore, nullptr);
+    Uri insertUri(VIBRATE_PATH_URI);
+    NativeRdb::ValuesBucket values;
+    values.PutString(VIBRATE_COLUMN_DISPLAY_NAME, displayName);
+    values.PutString(VIBRATE_COLUMN_DATA, displayName);
+    values.PutInt(VIBRATE_COLUMN_VIBRATE_TYPE, vibrateType);
+    RingtoneDataCommand cmd(insertUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
+    cmd.SetValueBucket(values);
+    int64_t rowId = E_HAS_DB_ERROR;
+    ASSERT_EQ(g_uniStore->Insert(cmd, rowId), E_OK);
+}
+} // namespace
+
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Vibrate_Test_001, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_Query_Vibrate_Test_001::Start");
@@ -389,25 +405,8 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Vibrate_Test_001, TestSi
     EXPECT_EQ(neCountBefore, allCountBefore - eqCountBefore);
 
     // When: 预置一条 vibrate_type=1 与一条 vibrate_type=2 的记录，再执行三种查询
-    ASSERT_NE(g_uniStore, nullptr);
-    Uri insertUri(VIBRATE_PATH_URI);
-    NativeRdb::ValuesBucket vibrateTypeOne;
-    vibrateTypeOne.PutString(VIBRATE_COLUMN_DISPLAY_NAME, "query_vibrate_type_one");
-    vibrateTypeOne.PutString(VIBRATE_COLUMN_DATA, "query_vibrate_type_one");
-    vibrateTypeOne.PutInt(VIBRATE_COLUMN_VIBRATE_TYPE, 1);
-    RingtoneDataCommand insertCmdOne(insertUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
-    insertCmdOne.SetValueBucket(vibrateTypeOne);
-    int64_t rowIdOne = E_HAS_DB_ERROR;
-    ASSERT_EQ(g_uniStore->Insert(insertCmdOne, rowIdOne), E_OK);
-
-    NativeRdb::ValuesBucket vibrateTypeTwo;
-    vibrateTypeTwo.PutString(VIBRATE_COLUMN_DISPLAY_NAME, "query_vibrate_type_two");
-    vibrateTypeTwo.PutString(VIBRATE_COLUMN_DATA, "query_vibrate_type_two");
-    vibrateTypeTwo.PutInt(VIBRATE_COLUMN_VIBRATE_TYPE, 2);
-    RingtoneDataCommand insertCmdTwo(insertUri, VIBRATE_TABLE, RingtoneOperationType::INSERT);
-    insertCmdTwo.SetValueBucket(vibrateTypeTwo);
-    int64_t rowIdTwo = E_HAS_DB_ERROR;
-    ASSERT_EQ(g_uniStore->Insert(insertCmdTwo, rowIdTwo), E_OK);
+    InsertVibrateTestRecord(1, "query_vibrate_type_one");
+    InsertVibrateTestRecord(2, "query_vibrate_type_two");
 
     int allCount = queryCount(allPredicates);
     int neCount = queryCount(nePredicates);

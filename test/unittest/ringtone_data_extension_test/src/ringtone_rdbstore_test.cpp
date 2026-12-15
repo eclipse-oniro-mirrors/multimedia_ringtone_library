@@ -21,6 +21,7 @@
 #include "rdb_store.h"
 #include "rdb_utils.h"
 #include "ringtone_errno.h"
+#include "ringtone_unittest_store.h"
 #define private public
 #include "ringtone_rdbstore.h"
 #undef private
@@ -31,8 +32,6 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Media {
-// g_uniStore 定义于编入测试目标的 ringtone_data_manager.cpp，此处 extern 引用同一符号
-extern shared_ptr<RingtoneUnistore> g_uniStore;
 const std::string CREATE_RINGTONE_TABLE = "CREATE TABLE IF NOT EXISTS " + RINGTONE_TABLE + "(" +
     RINGTONE_COLUMN_TONE_ID                       + " INTEGER  PRIMARY KEY AUTOINCREMENT, " +
     RINGTONE_COLUMN_DATA                          + " TEXT              , " +

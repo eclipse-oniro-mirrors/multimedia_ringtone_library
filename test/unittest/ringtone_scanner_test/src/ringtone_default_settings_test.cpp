@@ -26,6 +26,7 @@
 #include "rdb_store.h"
 #include "rdb_utils.h"
 #include "ringtone_rdbstore.h"
+#include "ringtone_utils.h"
 
 using namespace std;
 using namespace OHOS;
@@ -132,9 +133,12 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_RingToneDefaultSettings_001, Test
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
     NativeRdb::ValuesBucket values;
     // const.* 只读系统参数无法 Set（真机 SetParameter 返回 -9），读取当前有效显示名用于插入匹配记录
-    char paramValue[128] = {0};
-    GetParameter(PARAM_RINGTONE_SETTING_RINGTONE, "Huawei_Tune_Harmony.ogg", paramValue, sizeof(paramValue));
-    string name = string(paramValue);
+    // 通过生产侧 GetDefaultSystemtoneInfo 取当前有效默认来电铃声显示名（内含参数默认值解析），
+    // 避免测试侧复制产品预置铃声名，保证与生产 RingToneDefaultSettings 的解析口径一致
+    auto defaultSystemtoneInfos = RingtoneUtils::GetDefaultSystemtoneInfo();
+    auto defaultInfoIt = defaultSystemtoneInfos.find(DEFAULT_RING_TYPE_SIM_CARD_1);
+    ASSERT_NE(defaultInfoIt, defaultSystemtoneInfos.end());
+    string name = defaultInfoIt->second;
     values.PutString(RINGTONE_COLUMN_DISPLAY_NAME, name);
     const string data = ROOT_TONE_PRELOAD_PATH_NOAH_PATH + "rdbStore_Insert_test_001";
     values.PutString(RINGTONE_COLUMN_DATA, data);
