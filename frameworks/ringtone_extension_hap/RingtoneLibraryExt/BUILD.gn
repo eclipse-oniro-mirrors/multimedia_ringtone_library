@@ -12,10 +12,6 @@ ohos_app("ringtone_extension_hap") {
   assemble_type = "assembleHap"
   sdk_home = "//prebuilts/ohos-sdk/linux"
   sdk_type_name = [ "sdk.dir" ]
-  nodejs_path = "//vendor/huawei/binary/artifacts/build/commandline_tools/26.0.1.230/linux/command-line-tools/tool/node/bin/node"
-  ohpm_path = "vendor/huawei/binary/artifacts/build/commandline_tools/26.0.1.230/linux/command-line-tools/ohpm/bin/ohpm"
-  hvigor_home = "//vendor/huawei/binary/artifacts/build/commandline_tools/26.0.1.230/linux/command-line-tools/hvigor/bin"
-
   publicity_file = "${RINGTONE_ROOT_PATH}/publicity.xml"
   certificate_profile = "${RINGTONE_EXT_HAP_PATH}/signature/ringtonelibrary.p7b"
   system_lib_deps = [
