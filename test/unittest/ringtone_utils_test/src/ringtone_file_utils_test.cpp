@@ -47,20 +47,20 @@ struct timespec g_mockClockTime = {};
 bool g_mockClockEnabled = false;
 }
 
-extern "C" int clock_gettime(clockid_t clk_id, struct timespec *tp)
+extern "C" int clock_gettime(clockid_t clkId, struct timespec *tp)
 {
-    if (g_mockClockEnabled && clk_id == CLOCK_REALTIME && tp != nullptr) {
+    if (g_mockClockEnabled && clkId == CLOCK_REALTIME && tp != nullptr) {
         *tp = g_mockClockTime;
         return 0;
     }
-    return static_cast<int>(syscall(SYS_clock_gettime, clk_id, tp));
+    return static_cast<int>(syscall(SYS_clock_gettime, clkId, tp));
 }
 
 namespace {
 // RAII 守卫：仅在构造/析构之间启用固定时钟，退出用例即恢复真实时钟
 class MockClockGuard {
 public:
-    MockClockGuard(const struct timespec &fixedTime)
+    explicit MockClockGuard(const struct timespec &fixedTime)
     {
         g_mockClockTime = fixedTime;
         g_mockClockEnabled = true;
