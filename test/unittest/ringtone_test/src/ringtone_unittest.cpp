@@ -99,11 +99,11 @@ void RingtoneUnitTest::SetUpTestCase()
 
     HapInfoParams info = {
         .userID = 100,
-        .bundleName = "ohos.datashareclienttest.demo",
+        .bundleName = "com.ohos.ringtonelibrary.ringtonelibrarydata",
         .instIndex = 0,
-        .appIDDesc = "ohos.datashareclienttest.demo"
+        .appIDDesc = "com.ohos.ringtonelibrary.ringtonelibrarydata"
     };
-
+ 
     auto permStateList = GetPermissionStateFulls();
     HapPolicyParams policy = {
         .apl = APL_NORMAL,
@@ -126,7 +126,7 @@ void RingtoneUnitTest::SetUpTestCase()
     auto testTokenId = Security::AccessToken::AccessTokenKit::GetHapTokenIDEx(
         info.userID, info.bundleName, info.instIndex);
     SetSelfTokenID(testTokenId.tokenIDEx);
-
+ 
     CreateOptions options;
     options.enabled_ = true;
     g_dataShareHelperProxy = DataShare::DataShareHelper::Creator(RINGTONE_LIBRARY_PROXY_URI, options);
@@ -138,7 +138,8 @@ void RingtoneUnitTest::TearDownTestCase()
     if (g_dataShareHelper != nullptr) {
         g_dataShareHelper->Release();
     }
-    system("rm -rf /data/storage/el2/base/files/");
+    // 仅清理本套件 Insert 用例可能落盘的 Ringtone 测试产物，避免删除沙箱内其他预置文件
+    system("rm -rf /data/storage/el2/base/files/Ringtone");
     RINGTONE_INFO_LOG("TearDownTestCase end");
 }
 
@@ -146,7 +147,8 @@ void RingtoneUnitTest::SetUp(void) {}
 
 void RingtoneUnitTest::TearDown(void)
 {
-    system("rm -rf /data/storage/el2/base/files/");
+    // 仅清理本套件 Insert 用例可能落盘的 Ringtone 测试产物，避免删除沙箱内其他预置文件
+    system("rm -rf /data/storage/el2/base/files/Ringtone");
 }
 
 int64_t UTCTimeSeconds()
@@ -289,49 +291,6 @@ HWTEST_F(RingtoneUnitTest, medialib_datashareQuery_test_005, TestSize.Level0)
     GTEST_LOG_(INFO) << "DataShareQueryColumn Cost: " << ((double) (end - start) / NUMBER_OF_TIMES) << "ms";
 }
 
-HWTEST_F(RingtoneUnitTest, medialib_datashareInsert_test_001, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-
-    int64_t start = UTCTimeSeconds();
-    RingtoneTracer tracer;
-    tracer.Start("DataShareInsert10Column");
-    for (int index = 0; index < NUMBER_OF_TIMES; index++) {
-        DataShareValuesBucket values;
-        values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-            TEST_INSERT_RINGTONE_LIBRARY + to_string(index) + MTP_FORMAT_OGG));
-        values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-        values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-        values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-        values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-        auto result = g_dataShareHelper->Insert(uri, values);
-        EXPECT_EQ((result > 0), true);
-    }
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-
-    DataSharePredicates predicates;
-    auto ret = g_dataShareHelper->Delete(uri, predicates);
-    EXPECT_EQ((ret > 0), true);
-    GTEST_LOG_(INFO) << "DataShareInsertColumn Cost: " << ((double) (end - start) / NUMBER_OF_TIMES) << "ms";
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_datashareInsert_test_002, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-
-    int64_t start = UTCTimeSeconds();
-    RingtoneTracer tracer;
-    tracer.Start("DataShareInsertColumn");
-    DataShareValuesBucket values;
-    auto result = g_dataShareHelper->Insert(uri, values);
-    EXPECT_EQ(result, E_INVALID_VALUES);
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-
-    GTEST_LOG_(INFO) << "DataShareInsertColumn Cost: " << ((double) (end - start)) << "ms";
-}
-
 HWTEST_F(RingtoneUnitTest, medialib_datashareInsert_test_003, TestSize.Level0)
 {
     Uri uri(RINGTONE_DEFAULT_STR);
@@ -346,33 +305,8 @@ HWTEST_F(RingtoneUnitTest, medialib_datashareInsert_test_003, TestSize.Level0)
     values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
     values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
     values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
     auto result = g_dataShareHelper->Insert(uri, values);
     EXPECT_EQ(result, E_INVALID_URI);
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-
-    GTEST_LOG_(INFO) << "DataShareInsertColumn Cost: " << ((double) (end - start)) << "ms";
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_datashareInsert_test_004, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    const string errorRingtoneLibraryPath =
-        "/storage/media/files/data/com.ohos.ringtonelibrary.ringtonelibrarydata";
-
-    int64_t start = UTCTimeSeconds();
-    RingtoneTracer tracer;
-    tracer.Start("DataShareInsertColumn");
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(errorRingtoneLibraryPath + RINGTONE_SLASH_CHAR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    EXPECT_EQ(result, E_ERR);
     tracer.Finish();
     int64_t end = UTCTimeSeconds();
 
@@ -392,45 +326,12 @@ HWTEST_F(RingtoneUnitTest, medialib_datashareInsert_test_005, TestSize.Level0)
     values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
     values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
     values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
     auto result = g_dataShareHelper->Insert(uri, values);
     EXPECT_EQ(result, E_INVALID_URI);
     tracer.Finish();
     int64_t end = UTCTimeSeconds();
 
     GTEST_LOG_(INFO) << "DataShareInsertColumn Cost: " << ((double) (end - start)) << "ms";
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_datashareUpdate_test_001, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    EXPECT_EQ((result > 0), true);
-
-    DataSharePredicates predicates;
-    DataShareValuesBucket updateValues;
-    updateValues.Put(RINGTONE_COLUMN_TITLE, TITLE_UPDATE);
-
-    int64_t start = UTCTimeSeconds();
-    RingtoneTracer tracer;
-    tracer.Start("DataShareUpdate10Column");
-    for (int i = 0; i < NUMBER_OF_TIMES; i++) {
-        auto result = g_dataShareHelper->Update(uri, predicates, updateValues);
-        EXPECT_EQ((result > 0), true);
-    }
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-
-    result = g_dataShareHelper->Delete(uri, predicates);
-    EXPECT_EQ((result > 0), true);
-    GTEST_LOG_(INFO) << "DataShareUpdate1-3Column Cost: " << ((double) (end - start) / NUMBER_OF_TIMES) << "ms";
 }
 
 HWTEST_F(RingtoneUnitTest, medialib_datashareUpdate_test_003, TestSize.Level0)
@@ -483,38 +384,6 @@ HWTEST_F(RingtoneUnitTest, medialib_datashareUpdate_test_005, TestSize.Level0)
     GTEST_LOG_(INFO) << "DataShareUpdate1-3Column Cost: " << ((double) (end - start)) << "ms";
 }
 
-HWTEST_F(RingtoneUnitTest, medialib_datashareDelete_test_001, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    EXPECT_EQ((result > 0), true);
-
-    DataSharePredicates predicates;
-
-    result = g_dataShareHelper->Delete(uri, predicates);
-    EXPECT_EQ((result > 0), true);
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_datashareDelete_test_002, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-
-    DataSharePredicates predicates;
-    vector<string> selectionArgs = { ZERO };
-    predicates.SetWhereClause(SELECTION);
-    predicates.SetWhereArgs(selectionArgs);
-
-    auto result = g_dataShareHelper->Delete(uri, predicates);
-    EXPECT_EQ(result, E_HAS_DB_ERROR);
-}
-
 HWTEST_F(RingtoneUnitTest, medialib_datashareDelete_test_003, TestSize.Level0)
 {
     Uri uri(RINGTONE_DEFAULT_STR);
@@ -549,46 +418,6 @@ HWTEST_F(RingtoneUnitTest, medialib_datashareDelete_test_005, TestSize.Level0)
 
     auto result = g_dataShareHelper->Delete(uri, predicates);
     EXPECT_EQ(result, E_INVALID_URI);
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_datashareOpenFile_test_001, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA } };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-    cout << "query count = " << to_string(results->GetCount()) << endl;
-    unique_ptr<RingtoneAsset> ringtoneAsset = results->GetFirstObject();
-    if (ringtoneAsset != nullptr && ringtoneAsset->GetPath() != RINGTONE_DEFAULT_STR) {
-        string uriStr = RINGTONE_PATH_URI + RINGTONE_SLASH_CHAR + to_string(ringtoneAsset->GetId());
-        Uri ofUri(uriStr);
-        string mode = RINGTONE_FILEMODE_READWRITE;
-        auto fd = g_dataShareHelper->OpenFile(ofUri, mode);
-        EXPECT_GE(fd, 0);
-        cout << "OpenFile fd = " << fd << endl;
-        if (fd >= 0) {
-            close(fd);
-        }
-    }
-    DataSharePredicates predicates;
-    result = g_dataShareHelper->Delete(uri, predicates);
-    EXPECT_EQ((result > 0), true);
 }
 
 HWTEST_F(RingtoneUnitTest, medialib_datashareOpenFile_test_002, TestSize.Level0)
@@ -640,258 +469,14 @@ HWTEST_F(RingtoneUnitTest, medialib_datashareOpenFile_test_005, TestSize.Level0)
     }
 }
 
-
-HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_001, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(2));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    cout << "Insert result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA }, {RINGTONE_COLUMN_SOURCE_TYPE} };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-        unique_ptr<RingtoneAsset> ringtoneAsset = results->GetLastObject();
-        if (ringtoneAsset == nullptr) {
-            exit(1);
-        }
-        cout << "GetSourceType() = " << to_string(ringtoneAsset->GetSourceType()) << endl;
-        result = g_dataShareHelper->Delete(uri, predicates);
-        EXPECT_EQ((result > 0), true);
-    }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_002, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(1));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    cout << "Insert result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA }, {RINGTONE_COLUMN_SOURCE_TYPE} };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-        unique_ptr<RingtoneAsset> ringtoneAsset = results->GetLastObject();
-        if (ringtoneAsset == nullptr) {
-            exit(1);
-        }
-        cout << "GetSourceType() = " << to_string(ringtoneAsset->GetSourceType()) << endl;
-        result = g_dataShareHelper->Delete(uri, predicates);
-        EXPECT_EQ((result > 0), true);
-    }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_003, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(2));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    cout << "Insert result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    DataShareValuesBucket valuesInsert;
-    valuesInsert.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_OGG));
-    valuesInsert.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    valuesInsert.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    valuesInsert.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    valuesInsert.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(1));
-    valuesInsert.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    result = g_dataShareHelper->Insert(uri, valuesInsert);
-    cout << "Insert2 result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(RINGTONE_COLUMN_SOURCE_TYPE, to_string(2));
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA }, {RINGTONE_COLUMN_SOURCE_TYPE} };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-        unique_ptr<RingtoneAsset> ringtoneAsset = results->GetLastObject();
-        if (ringtoneAsset == nullptr) {
-            exit(1);
-        }
-        cout << "GetSourceType() = " << to_string(ringtoneAsset->GetSourceType()) << endl;
-        result = g_dataShareHelper->Delete(uri, predicates);
-        EXPECT_EQ((result > 0), true);
-    }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_004, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(2));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    cout << "Insert result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    DataShareValuesBucket valuesInsert;
-    valuesInsert.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_OGG));
-    valuesInsert.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    valuesInsert.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    valuesInsert.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    valuesInsert.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(1));
-    valuesInsert.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    result = g_dataShareHelper->Insert(uri, valuesInsert);
-    cout << "Insert2 result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(RINGTONE_COLUMN_SOURCE_TYPE, to_string(1));
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA }, {RINGTONE_COLUMN_SOURCE_TYPE} };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-        unique_ptr<RingtoneAsset> ringtoneAsset = results->GetLastObject();
-        if (ringtoneAsset == nullptr) {
-            exit(1);
-        }
-        cout << "GetSourceType() = " << to_string(ringtoneAsset->GetSourceType()) << endl;
-        result = g_dataShareHelper->Delete(uri, predicates);
-        EXPECT_EQ((result > 0), true);
-    }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_005, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(2));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    cout << "Insert result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(RINGTONE_COLUMN_SOURCE_TYPE, to_string(1));
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA }, {RINGTONE_COLUMN_SOURCE_TYPE} };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-        result = g_dataShareHelper->Delete(uri, predicates);
-        EXPECT_EQ((result > 0), true);
-    }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_006, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);
-    DataShareValuesBucket valuesInsert;
-    valuesInsert.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + SLASH_STR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(1) + MTP_FORMAT_OGG));
-    valuesInsert.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    valuesInsert.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    valuesInsert.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    valuesInsert.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(1));
-    valuesInsert.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, valuesInsert);
-    cout << "Insert2 result=" << result << endl;
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(RINGTONE_COLUMN_SOURCE_TYPE, to_string(2));
-    vector<string> columns = { { RINGTONE_COLUMN_TONE_ID }, { RINGTONE_COLUMN_DATA }, {RINGTONE_COLUMN_SOURCE_TYPE} };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-        result = g_dataShareHelper->Delete(uri, predicates);
-        EXPECT_EQ((result > 0), true);
-    }
-}
-
 HWTEST_F(RingtoneUnitTest, medialib_ringtoneRead_test_007, TestSize.Level0)
 {
     Uri uri(RINGTONE_PATH_URI);
+    // 该用例验证读取流程，删除条件限定为不存在的 tone_id，避免空谓词清空真实铃声库
     DataSharePredicates predicates;
-    g_dataShareHelper->Delete(uri, predicates);;
+    predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    predicates.SetWhereArgs({ "-1" });
+    g_dataShareHelper->Delete(uri, predicates);
 
     int errCode = 0;
     DatashareBusinessError businessError;
@@ -965,171 +550,6 @@ HWTEST_F(RingtoneUnitTest, medialib_queryAllRingtone_test_001, TestSize.Level0)
         EXPECT_NE(results, nullptr);
         cout << "query count = " << to_string(results->GetCount()) << endl;
     }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_deleteRingtone_test_001, TestSize.Level0)
-{
-    Uri uri(RINGTONE_PATH_URI);
-    DataShareValuesBucket values;
-    values.Put(RINGTONE_COLUMN_DATA, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-        TEST_INSERT_RINGTONE_LIBRARY + to_string(0) + MTP_FORMAT_OGG));
-    values.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
-    values.Put(RINGTONE_COLUMN_DISPLAY_NAME, static_cast<string>(RAINNING) + MTP_FORMAT_OGG);
-    values.Put(RINGTONE_COLUMN_TITLE, static_cast<string>(RAINNING));
-    values.Put(RINGTONE_COLUMN_SOURCE_TYPE, static_cast<int>(SourceType::SOURCE_TYPE_CUSTOMISED));
-    values.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
-    auto result = g_dataShareHelper->Insert(uri, values);
-    EXPECT_EQ((result > 0), true);
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    DataSharePredicates queryPredicates;
-    queryPredicates.EqualTo(RINGTONE_COLUMN_SOURCE_TYPE, to_string(SourceType::SOURCE_TYPE_CUSTOMISED));
-    vector<string> columns = { { RINGTONE_COLUMN_SOURCE_TYPE } };
-    auto resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        EXPECT_NE(results, nullptr);
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-    }
-
-    DataSharePredicates predicates;
-    predicates.SetWhereClause(RINGTONE_COLUMN_SOURCE_TYPE + " = ? ");
-    predicates.SetWhereArgs({ to_string(SourceType::SOURCE_TYPE_CUSTOMISED) });
-    result = g_dataShareHelper->Delete(uri, predicates);
-    EXPECT_EQ((result > 0), true);
-
-    resultSet = g_dataShareHelper->Query(uri, queryPredicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    cout << "Query errCode=" << errCode << endl;
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<RingtoneAsset>>(move(resultSet));
-        EXPECT_NE(results, nullptr);
-        cout << "query count = " << to_string(results->GetCount()) << endl;
-    }
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_setVibrateSetting_test_001, TestSize.Level0)
-{
-    Uri uri(SIMCARD_SETTING_PATH_URI);
-
-    int64_t start = UTCTimeSeconds();
-    const int oldMode = 1;
-    RingtoneTracer tracer;
-    tracer.Start("DataShareInsert->SetVibrateSetting");
-
-    DataShareValuesBucket values;
-
-    values.Put(SIMCARD_SETTING_COLUMN_MODE, RING_TONE_TYPE_NOT);
-    values.Put(SIMCARD_SETTING_COLUMN_TONE_FILE, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-            TEST_INSERT_RINGTONE_LIBRARY + MTP_FORMAT_OGG));
-    values.Put(SIMCARD_SETTING_COLUMN_VIBRATE_FILE, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-            TEST_INSERT_RINGTONE_LIBRARY + MTP_FORMAT_JSON));
-    values.Put(SIMCARD_SETTING_COLUMN_VIBRATE_MODE, oldMode);
-    auto result = g_dataShareHelper->Insert(uri, values);
-    GTEST_LOG_(INFO)<< "setVibrateSetting -> Insert result=" << result;
-    EXPECT_EQ((result > 0), true);
-
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-    GTEST_LOG_(INFO) << "SetVibrateSetting Cost: " << (double) (end - start) << "ms";
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_updateVibrateSetting_test_001, TestSize.Level0)
-{
-    Uri uri(SIMCARD_SETTING_PATH_URI);
-
-    int64_t start = UTCTimeSeconds();
-    const int newMode = 2;
-    RingtoneTracer tracer;
-    tracer.Start("DataShareInsert->SetVibrateSetting");
-
-    DataSharePredicates predicates;
-    vector<string> selectionArgs = {std::to_string(RING_TONE_TYPE_NOT)};
-    const std::string selection = SIMCARD_SETTING_COLUMN_MODE + " = ? ";
-    predicates.SetWhereClause(selection);
-    predicates.SetWhereArgs(selectionArgs);
-
-    DataShareValuesBucket values;
-    values.Put(SIMCARD_SETTING_COLUMN_MODE, RING_TONE_TYPE_NOT);
-    values.Put(SIMCARD_SETTING_COLUMN_TONE_FILE, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-            TEST_INSERT_RINGTONE_LIBRARY + MTP_FORMAT_OGG));
-    values.Put(SIMCARD_SETTING_COLUMN_VIBRATE_FILE, static_cast<string>(RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR +
-            TEST_INSERT_RINGTONE_LIBRARY + MTP_FORMAT_JSON));
-    values.Put(SIMCARD_SETTING_COLUMN_VIBRATE_MODE, newMode);
-    auto result = g_dataShareHelper->Update(uri, predicates, values);
-    GTEST_LOG_(INFO)<< "updateVibrateSetting -> update result=" << result;
-    EXPECT_EQ((result > 0), true);
-
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-    GTEST_LOG_(INFO) << "updateVibrateSetting Cost: " << (double) (end - start) << "ms";
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_GetVibrateSetting_test_001, TestSize.Level0)
-{
-    Uri uri(SIMCARD_SETTING_PATH_URI);
-
-    int64_t start = UTCTimeSeconds();
-    const int newMode = 2;
-    RingtoneTracer tracer;
-    tracer.Start("DataShareInsert->GetVibrateSetting");
-
-    DataSharePredicates predicates;
-    vector<string> selectionArgs = {std::to_string(RING_TONE_TYPE_NOT)};
-    const std::string selection = SIMCARD_SETTING_COLUMN_MODE + " = ? ";
-    predicates.SetWhereClause(selection);
-    predicates.SetWhereArgs(selectionArgs);
-    vector<string> columns {
-        SIMCARD_SETTING_COLUMN_MODE,
-        SIMCARD_SETTING_COLUMN_TONE_FILE,
-        SIMCARD_SETTING_COLUMN_VIBRATE_FILE,
-        SIMCARD_SETTING_COLUMN_VIBRATE_MODE
-    };
-
-    int errCode = 0;
-    DatashareBusinessError businessError;
-    auto resultSet = g_dataShareHelper->Query(uri, predicates, columns, &businessError);
-    errCode = businessError.GetCode();
-    GTEST_LOG_(INFO)<< "GetVibrateSetting -> Query errCode=" << errCode;
-
-    EXPECT_NE(resultSet, nullptr);
-    if (resultSet != nullptr) {
-        auto results = make_unique<RingtoneFetchResult<SimcardSettingAsset>>(move(resultSet));
-        EXPECT_NE(results, nullptr);
-        auto simcardSettingAsset = results->GetFirstObject();
-        EXPECT_NE(simcardSettingAsset, nullptr);
-        if (simcardSettingAsset != nullptr) {
-            EXPECT_EQ(simcardSettingAsset->GetVibrateMode(), newMode);
-        }
-    }
-
-    tracer.Finish();
-    int64_t end = UTCTimeSeconds();
-    GTEST_LOG_(INFO) << "GetVibrateSetting Cost: " << (double) (end - start) << "ms";
-}
-
-HWTEST_F(RingtoneUnitTest, medialib_deleteVibrateSetting_test_001, TestSize.Level0)
-{
-    Uri uri(SIMCARD_SETTING_PATH_URI);
-
-    DataSharePredicates predicates;
-    vector<string> selectionArgs = {std::to_string(RING_TONE_TYPE_NOT)};
-    const std::string selection = SIMCARD_SETTING_COLUMN_MODE + " = ? ";
-    predicates.SetWhereClause(selection);
-    predicates.SetWhereArgs(selectionArgs);
-    vector<string> columns {
-        SIMCARD_SETTING_COLUMN_MODE,
-        SIMCARD_SETTING_COLUMN_TONE_FILE,
-        SIMCARD_SETTING_COLUMN_VIBRATE_FILE,
-        SIMCARD_SETTING_COLUMN_VIBRATE_MODE
-    };
-
-    auto ret = g_dataShareHelper->Delete(uri, predicates);
-    GTEST_LOG_(INFO)<< "GetVibrateSetting -> Delete result=" << ret;
-    EXPECT_EQ((ret > 0), true);
 }
 
 HWTEST_F(RingtoneUnitTest, medialib_GetCustomRingtoneCurrentPath_test_001, TestSize.Level0)

@@ -47,6 +47,7 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
     "${RINGTONE_RESTORE_PATH}/src/ringtone_restore_napi.cpp",
     "../ringtone_unittest_utils/src/ringtone_unittest_utils.cpp",
     "./src/ringtone_dualfwk_restore_test.cpp",
+    "./src/ringtone_esim_clone_test.cpp",
   ]
 
   cflags = [ "-fno-access-control" ]
@@ -98,6 +99,14 @@ ohos_unittest("ringtone_dualfwk_restore_unittest") {
   ]
 
   defines = []
+
+  if (ringtone_core_service_enable) {
+    defines += [ "CORE_SERVICE_ENABLE" ]
+    external_deps += [
+      "core_service:libtel_common",
+      "core_service:tel_core_service_api",
+    ]
+  }
 
   sanitize = {
     cfi = true

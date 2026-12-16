@@ -15,7 +15,9 @@
 
 #include "ringtone_scanner_test.h"
 
+#include <fstream>
 #include <string>
+#include <sys/stat.h>
 
 #include "ability_context_impl.h"
 #include "get_self_permissions.h"
@@ -96,7 +98,8 @@ void RingtoneScannerTest::TearDown(void) {}
 
 HWTEST_F(RingtoneScannerTest, scanner_Scan_test_001, TestSize.Level0)
 {
-    const string path = "/storage/media";
+    // 使用确定不存在的路径，保证 stat 失败（/storage/media 等路径在真机上实际存在）
+    const string path = "/data/local/tmp/ringtone_scanner_test/scanner_scan_not_exist_dir_001";
     shared_ptr<IRingtoneScannerCallback> callback = nullptr;
     RingtoneScannerObj ringtoneScannerObj(path, callback, RingtoneScannerObj::FILE);
     ringtoneScannerObj.Scan();
@@ -110,12 +113,14 @@ HWTEST_F(RingtoneScannerTest, scanner_Scan_test_001, TestSize.Level0)
     RingtoneScannerObj ringtoneScannerObjTest(path, callback, RingtoneScannerObj::START);
     int ret = ringtoneScannerObjTest.GetFileMetadata();
     ringtoneScannerObjTest.Scan();
-    EXPECT_NE(ret, E_OK);
+    // START 类型构造函数不保存 path（path_ 为空），GetFileMetadata 空路径返回 E_INVALID_ARGUMENTS
+    EXPECT_EQ(ret, E_INVALID_ARGUMENTS);
 }
 
 HWTEST_F(RingtoneScannerTest, scanner_Scan_Vibrate_test_001, TestSize.Level0)
 {
-    const string path = "/sys_prod/resource/media";
+    // 使用确定不存在的路径，保证 stat 失败（/sys_prod/resource/media 等路径在真机上实际存在）
+    const string path = "/data/local/tmp/ringtone_scanner_test/scanner_scan_vibrate_not_exist_dir_001";
     shared_ptr<IRingtoneScannerCallback> callback = nullptr;
     RingtoneScannerObj ringtoneScannerObj(path, callback, RingtoneScannerObj::FILE);
     ringtoneScannerObj.Scan();
@@ -126,7 +131,8 @@ HWTEST_F(RingtoneScannerTest, scanner_Scan_Vibrate_test_001, TestSize.Level0)
     RingtoneScannerObj ringtoneScannerObjTest(path, callback, RingtoneScannerObj::START);
     int ret = ringtoneScannerObjTest.GetFileMetadata();
     ringtoneScannerObjTest.Scan();
-    EXPECT_NE(ret, E_OK);
+    // START 类型构造函数不保存 path（path_ 为空），GetFileMetadata 空路径返回 E_INVALID_ARGUMENTS
+    EXPECT_EQ(ret, E_INVALID_ARGUMENTS);
 }
 
 HWTEST_F(RingtoneScannerTest, scanner_ScanFileInTraversal_test_001, TestSize.Level0)
@@ -332,7 +338,9 @@ HWTEST_F(RingtoneScannerTest, scanner_FilterResourcePaths_test_001, TestSize.Lev
         {"/test/resource/ringtone"}
     };
     std::vector<std::string> paths = ringtoneScannerObj.FilterResourcePaths(ringtonePath, g_ringtoneAndVibratePaths);
-    EXPECT_EQ(!paths.empty(), true);
+    // 过滤后仅保留非预置路径，精确断言数量与内容
+    EXPECT_EQ(paths.size(), static_cast<size_t>(1));
+    EXPECT_EQ(paths[0], "/test/resource/ringtone");
     RINGTONE_INFO_LOG("scanner_FilterResourcePaths_test_001 end.");
 }
 
@@ -401,7 +409,11 @@ HWTEST_F(RingtoneScannerTest, scanner_BuildRingtoneDirs_test_002, TestSize.Level
     RingtoneScannerObj ringtoneScannerObj(ROOT_TONE_PRELOAD_PATH_OVERSEA_PATH,
         callback, RingtoneScannerObj::DIRECTORY);
     std::vector<std::string> paths = ringtoneScannerObj.BuildRingtoneDirs({{"/test/ringtone/"}});
-    EXPECT_EQ(!paths.empty(), true);
+    // 每个输入路径生成 alarms/ringtones/notifications 三个子目录，精确断言数量与内容
+    EXPECT_EQ(paths.size(), static_cast<size_t>(3));
+    EXPECT_EQ(paths[0], "/test/ringtone//alarms");
+    EXPECT_EQ(paths[1], "/test/ringtone//ringtones");
+    EXPECT_EQ(paths[2], "/test/ringtone//notifications");
     RINGTONE_INFO_LOG("scanner_BuildRingtoneDirs_test_002 end.");
 }
 
@@ -423,7 +435,10 @@ HWTEST_F(RingtoneScannerTest, scanner_BuildVibrateDirs_test_002, TestSize.Level0
     RingtoneScannerObj ringtoneScannerObj(ROOT_TONE_PRELOAD_PATH_OVERSEA_PATH,
         callback, RingtoneScannerObj::DIRECTORY);
     std::vector<std::string> paths = ringtoneScannerObj.BuildVibrateDirs({{"/test/vibrate/"}});
-    EXPECT_EQ(!paths.empty(), true);
+    // 每个输入路径生成 standard/gentle 两个子目录，精确断言数量与内容
+    EXPECT_EQ(paths.size(), static_cast<size_t>(2));
+    EXPECT_EQ(paths[0], "/test/vibrate//standard");
+    EXPECT_EQ(paths[1], "/test/vibrate//gentle");
     RINGTONE_INFO_LOG("scanner_BuildVibrateDirs_test_002 end.");
 }
 
@@ -460,10 +475,29 @@ HWTEST_F(RingtoneScannerTest, scanner_AdditionalVibrateType_test_001, TestSize.L
 HWTEST_F(RingtoneScannerTest, scanner_AdditionalVibrateType_test_002, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("scanner_AdditionalVibrateType_test_002 start.");
+    // Given: 预置增量振动类型目录下的 json 文件（standard 子目录）
+    const string baseDir = "/data/local/tmp/ringtone_scanner_test/additional_vibrate_type";
+    const string filePath = baseDir + "/standard/test_vibrate_type.json";
+    system(("mkdir -p " + baseDir + "/standard").c_str());
+    {
+        std::ofstream ofs(filePath);
+        ofs << "{}";
+    }
     shared_ptr<IRingtoneScannerCallback> callback = nullptr;
-    RingtoneScannerObj ringtoneScannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::DIRECTORY);
-    int32_t ret = ringtoneScannerObj.AdditionalVibrateType(g_ringtoneAndVibratePaths);
+    RingtoneScannerObj ringtoneScannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::FILE);
+    // When: 注册增量振动类型映射（副作用：g_vibrateTypeMap 写入 standard/gentle 两个键）
+    int32_t ret = ringtoneScannerObj.AdditionalVibrateType({baseDir});
     EXPECT_EQ(ret, E_OK);
+    // Then: BuildVibrateData 按映射填充 source_type/vibrate_type（映射写入的副作用验证）
+    struct stat statInfo = {};
+    ASSERT_EQ(stat(filePath.c_str(), &statInfo), 0);
+    ringtoneScannerObj.path_ = filePath;
+    ret = ringtoneScannerObj.BuildVibrateData(statInfo);
+    EXPECT_EQ(ret, E_OK);
+    ASSERT_NE(ringtoneScannerObj.vibrateData_, nullptr);
+    EXPECT_EQ(ringtoneScannerObj.vibrateData_->GetSourceType(), SOURCE_TYPE_PRESET);
+    EXPECT_EQ(ringtoneScannerObj.vibrateData_->GetVibrateType(), VIBRATE_TYPE_STANDARD);
+    system(("rm -rf " + baseDir).c_str());
     RINGTONE_INFO_LOG("scanner_AdditionalVibrateType_test_002 end.");
 }
 
@@ -480,10 +514,28 @@ HWTEST_F(RingtoneScannerTest, scanner_AdditionalVibratePlayMode_test_001, TestSi
 HWTEST_F(RingtoneScannerTest, scanner_AdditionalVibratePlayMode_test_002, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("scanner_AdditionalVibratePlayMode_test_002 start.");
+    // Given: 预置增量播放模式目录下的 json 文件（standard/synchronized 前缀）
+    const string baseDir = "/data/local/tmp/ringtone_scanner_test/additional_vibrate_play_mode";
+    const string filePath = baseDir + "/standard/synchronized/test_play_mode.json";
+    system(("mkdir -p " + baseDir + "/standard/synchronized").c_str());
+    {
+        std::ofstream ofs(filePath);
+        ofs << "{}";
+    }
     shared_ptr<IRingtoneScannerCallback> callback = nullptr;
-    RingtoneScannerObj ringtoneScannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::DIRECTORY);
-    int32_t ret = ringtoneScannerObj.AdditionalVibratePlayMode(g_ringtoneAndVibratePaths);
+    RingtoneScannerObj ringtoneScannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::FILE);
+    // When: 注册增量播放模式映射（副作用：g_vibratePlayModeMap 写入 sync/classic 四个键）
+    int32_t ret = ringtoneScannerObj.AdditionalVibratePlayMode({baseDir});
     EXPECT_EQ(ret, E_OK);
+    // Then: BuildVibrateData 按映射填充 play_mode（映射写入的副作用验证）
+    struct stat statInfo = {};
+    ASSERT_EQ(stat(filePath.c_str(), &statInfo), 0);
+    ringtoneScannerObj.path_ = filePath;
+    ret = ringtoneScannerObj.BuildVibrateData(statInfo);
+    EXPECT_EQ(ret, E_OK);
+    ASSERT_NE(ringtoneScannerObj.vibrateData_, nullptr);
+    EXPECT_EQ(ringtoneScannerObj.vibrateData_->GetPlayMode(), VIBRATE_PLAYMODE_SYNC);
+    system(("rm -rf " + baseDir).c_str());
     RINGTONE_INFO_LOG("scanner_AdditionalVibratePlayMode_test_002 end.");
 }
 
@@ -510,11 +562,155 @@ HWTEST_F(RingtoneScannerTest, scanner_ContainsAnyPath_test_002, TestSize.Level0)
 HWTEST_F(RingtoneScannerTest, scanner_AdditionalToneTypeMap_test_001, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("scanner_AdditionalToneTypeMap_test_001 start.");
+    // Given: 预置增量铃声类型目录下的音频文件（ringtones 子目录）
+    const string baseDir = "/data/local/tmp/ringtone_scanner_test/additional_tone_type";
+    const string filePath = baseDir + "/ringtones/test_tone_type.ogg";
+    system(("mkdir -p " + baseDir + "/ringtones").c_str());
+    {
+        std::ofstream ofs(filePath);
+        ofs << "tone";
+    }
     shared_ptr<IRingtoneScannerCallback> callback = nullptr;
-    RingtoneScannerObj ringtoneScannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::DIRECTORY);
-    int32_t ret = ringtoneScannerObj.AdditionalToneTypeMap({"/test/ringtone"});
+    RingtoneScannerObj ringtoneScannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::FILE);
+    // When: 注册增量铃声类型映射（副作用：g_typeMap 写入 alarms/ringtones/notifications 三个键）
+    int32_t ret = ringtoneScannerObj.AdditionalToneTypeMap({baseDir});
     EXPECT_EQ(ret, E_OK);
+    // Then: BuildData 按映射填充 source_type/tone_type（映射写入的副作用验证）
+    struct stat statInfo = {};
+    ASSERT_EQ(stat(filePath.c_str(), &statInfo), 0);
+    ringtoneScannerObj.path_ = filePath;
+    ret = ringtoneScannerObj.BuildData(statInfo);
+    EXPECT_EQ(ret, E_OK);
+    ASSERT_NE(ringtoneScannerObj.data_, nullptr);
+    EXPECT_EQ(ringtoneScannerObj.data_->GetSourceType(), SOURCE_TYPE_PRESET);
+    EXPECT_EQ(ringtoneScannerObj.data_->GetToneType(), TONE_TYPE_RINGTONE);
+    system(("rm -rf " + baseDir).c_str());
     RINGTONE_INFO_LOG("scanner_AdditionalToneTypeMap_test_001 end.");
+}
+HWTEST_F(RingtoneScannerTest, scanner_CommitRingtoneTransaction_test_001, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("scanner_CommitRingtoneTransaction_test_001 start.");
+    // Given: 空元数据缓冲区的扫描对象
+    shared_ptr<IRingtoneScannerCallback> callback = nullptr;
+    RingtoneScannerObj scannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::FILE);
+    // When: 缓冲区为空直接提交
+    int32_t ret = scannerObj.CommitTransaction();
+    // Then: 无数据提交，返回 E_OK；CleanupDirectory 恒定成功
+    EXPECT_EQ(ret, E_OK);
+    EXPECT_EQ(scannerObj.CleanupDirectory(), E_OK);
+    // Given: 缓冲区中预置一条待入库的铃声元数据
+    auto metadata = std::make_unique<RingtoneMetadata>();
+    ASSERT_NE(metadata, nullptr);
+    metadata->SetToneId(FILE_ID_DEFAULT);
+    metadata->SetData("/data/local/tmp/commit_transaction_test.ogg");
+    metadata->SetDisplayName("commit_transaction_test.ogg");
+    metadata->SetTitle("commit_transaction_test");
+    metadata->SetMediaType(static_cast<int32_t>(RINGTONE_MEDIA_TYPE_AUDIO));
+    scannerObj.dataBuffer_.push_back(std::move(metadata));
+    // When: 提交事务
+    ret = scannerObj.CommitTransaction();
+    // Then: 提交成功，缓冲区清空且扫描计数累加
+    EXPECT_EQ(ret, E_OK);
+    EXPECT_TRUE(scannerObj.dataBuffer_.empty());
+    EXPECT_EQ(scannerObj.tonesScannedCount_, static_cast<uint32_t>(1));
+    // Then: 数据库中可查询到该记录
+    auto rawRdb = RingtoneRdbStore::GetInstance()->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    auto resultSet = rawRdb->QuerySql("SELECT COUNT(*) FROM " + RINGTONE_TABLE + " WHERE " +
+        RINGTONE_COLUMN_DISPLAY_NAME + " = 'commit_transaction_test.ogg'");
+    ASSERT_NE(resultSet, nullptr);
+    EXPECT_EQ(resultSet->GoToFirstRow(), E_OK);
+    int count = 0;
+    resultSet->GetInt(0, count);
+    resultSet->Close();
+    EXPECT_EQ(count, 1);
+    // 清理
+    rawRdb->ExecuteSql("DELETE FROM " + RINGTONE_TABLE + " WHERE " + RINGTONE_COLUMN_DISPLAY_NAME +
+        " = 'commit_transaction_test.ogg'");
+    RINGTONE_INFO_LOG("scanner_CommitTransaction_test_001 end.");
+}
+
+HWTEST_F(RingtoneScannerTest, scanner_CommitVibrateTransaction_test_001, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("scanner_CommitVibrateTransaction_test_001 start.");
+    // Given: 空振动元数据缓冲区的扫描对象
+    shared_ptr<IRingtoneScannerCallback> callback = nullptr;
+    RingtoneScannerObj scannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::FILE);
+    // When: 缓冲区为空直接提交
+    int32_t ret = scannerObj.CommitVibrateTransaction();
+    // Then: 无数据提交，返回 E_OK
+    EXPECT_EQ(ret, E_OK);
+    // Given: 缓冲区中预置一条待入库的振动元数据
+    auto vibrateMetadata = std::make_unique<VibrateMetadata>();
+    ASSERT_NE(vibrateMetadata, nullptr);
+    vibrateMetadata->SetVibrateId(FILE_ID_DEFAULT);
+    vibrateMetadata->SetData("/data/local/tmp/commit_vibrate_test.json");
+    vibrateMetadata->SetDisplayName("commit_vibrate_test.json");
+    vibrateMetadata->SetTitle("commit_vibrate_test");
+    scannerObj.vibrateDataBuffer_.push_back(std::move(vibrateMetadata));
+    // When: 提交振动事务
+    ret = scannerObj.CommitVibrateTransaction();
+    // Then: 提交成功，缓冲区清空且扫描计数累加
+    EXPECT_EQ(ret, E_OK);
+    EXPECT_TRUE(scannerObj.vibrateDataBuffer_.empty());
+    EXPECT_EQ(scannerObj.tonesScannedCount_, static_cast<uint32_t>(1));
+    // Then: 数据库 VibrateFiles 表中可查询到该记录
+    auto rawRdb = RingtoneRdbStore::GetInstance()->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    auto resultSet = rawRdb->QuerySql("SELECT COUNT(*) FROM " + VIBRATE_TABLE + " WHERE " +
+        VIBRATE_COLUMN_DISPLAY_NAME + " = 'commit_vibrate_test.json'");
+    ASSERT_NE(resultSet, nullptr);
+    EXPECT_EQ(resultSet->GoToFirstRow(), E_OK);
+    int count = 0;
+    resultSet->GetInt(0, count);
+    resultSet->Close();
+    EXPECT_EQ(count, 1);
+    // 清理
+    rawRdb->ExecuteSql("DELETE FROM " + VIBRATE_TABLE + " WHERE " + VIBRATE_COLUMN_DISPLAY_NAME +
+        " = 'commit_vibrate_test.json'");
+    RINGTONE_INFO_LOG("scanner_CommitVibrateTransaction_test_001 end.");
+}
+
+HWTEST_F(RingtoneScannerTest, scanner_CommitRingMockHapticAudioTransaction_test_001, TestSize.Level0)
+{
+    RINGTONE_INFO_LOG("scanner_CommitRingMockHapticAudioTransaction_test_001 start.");
+    // Given: 空合触觉元数据缓冲区的扫描对象
+    shared_ptr<IRingtoneScannerCallback> callback = nullptr;
+    RingtoneScannerObj scannerObj(STORAGE_FILES_DIR, callback, RingtoneScannerObj::FILE);
+    // When: 缓冲区为空直接提交
+    int32_t ret = scannerObj.CommitRingMockHapticAudioTransaction();
+    // Then: 无数据提交，返回 E_OK
+    EXPECT_EQ(ret, E_OK);
+    // Given: 缓冲区中预置一条待入库的合触觉元数据
+    auto hapticMetadata = std::make_unique<RingMockHapticAudioMetadata>();
+    ASSERT_NE(hapticMetadata, nullptr);
+    hapticMetadata->SetId(FILE_ID_DEFAULT);
+    hapticMetadata->SetData("/data/local/tmp/commit_haptic_test.ogg");
+    hapticMetadata->SetSize(static_cast<int64_t>(1024));
+    hapticMetadata->SetDisplayName("commit_haptic_test.ogg");
+    hapticMetadata->SetTitle("commit_haptic_test");
+    hapticMetadata->SetSourceType(static_cast<int32_t>(SOURCE_TYPE_PRESET));
+    scannerObj.ringMockHapticAudioDataBuffer_.push_back(std::move(hapticMetadata));
+    // When: 提交合触觉事务
+    ret = scannerObj.CommitRingMockHapticAudioTransaction();
+    // Then: 提交成功，缓冲区清空
+    EXPECT_EQ(ret, E_OK);
+    EXPECT_TRUE(scannerObj.ringMockHapticAudioDataBuffer_.empty());
+    // Then: 数据库 Haptic2ToneFiles 表中可查询到该记录
+    auto rawRdb = RingtoneRdbStore::GetInstance()->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    auto resultSet = rawRdb->QuerySql("SELECT COUNT(*) FROM " + HAPTIC_2_TONE_TABLE + " WHERE " +
+        HAPTIC_2_TONE_COLUMN_DISPLAY_NAME + " = 'commit_haptic_test.ogg'");
+    ASSERT_NE(resultSet, nullptr);
+    EXPECT_EQ(resultSet->GoToFirstRow(), E_OK);
+    int count = 0;
+    resultSet->GetInt(0, count);
+    resultSet->Close();
+    EXPECT_EQ(count, 1);
+    // 清理
+    rawRdb->ExecuteSql("DELETE FROM " + HAPTIC_2_TONE_TABLE + " WHERE " + HAPTIC_2_TONE_COLUMN_DISPLAY_NAME +
+        " = 'commit_haptic_test.ogg'");
+    RINGTONE_INFO_LOG("scanner_CommitRingMockHapticAudioTransaction_test_001 end.");
 }
 } // namespace Media
 } // namespace OHOS

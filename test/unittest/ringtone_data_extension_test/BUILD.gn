@@ -32,6 +32,10 @@ ohos_unittest("ringtone_data_extension_unittest") {
   ]
 
   sources = [
+    # CheckVideoRingtoneSize 为未导出的私有符号，需将生产源码编入测试目标直接调用；
+    # ringtone_data_command.cpp 同为未导出符号（GetTableName/GetUri），须一并编入
+    "../../../services/ringtone_data_extension/src/ringtone_data_command.cpp",
+    "../../../services/ringtone_data_extension/src/ringtone_data_manager.cpp",
     "../get_self_permissions/src/get_self_permissions.cpp",
     "./src/ringtone_bundle_manager_test.cpp",
     "./src/ringtone_data_manager_test.cpp",
@@ -72,6 +76,8 @@ ohos_unittest("ringtone_data_extension_unittest") {
     "ipc:ipc_napi",
     "ipc:ipc_single",
     "libxml2:libxml2",
+    "media_foundation:media_foundation",
+    "player_framework:media_client",
     "preferences:native_preferences",
     "relational_store:native_rdb",
     "relational_store:rdb_data_share_adapter",

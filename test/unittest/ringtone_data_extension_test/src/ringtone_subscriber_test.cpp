@@ -41,76 +41,7 @@ HWTEST_F(RingtonesublUnitTest, subscriber_Subscribe_test_001, TestSize.Level0)
     EXPECT_EQ(ret, true);
 }
 
-HWTEST_F(RingtonesublUnitTest, subscriber_OnReceiveEvent_test_001, TestSize.Level0)
-{
-    RingtoneSubscriber ringtoneSubscriber;
-    EventFwk::CommonEventData eventData;
-    string action = EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF;
-    AAFwk::Want want = eventData.GetWant();
-    want.SetAction(action);
-    eventData.SetWant(want);
-    ringtoneSubscriber.OnReceiveEvent(eventData);
-    EXPECT_EQ(want.GetAction(), action);
-}
-
-HWTEST_F(RingtonesublUnitTest, subscriber_OnReceiveEvent_test_002, TestSize.Level0)
-{
-    RingtoneSubscriber ringtoneSubscriber;
-    EventFwk::CommonEventData eventData;
-    string action = EventFwk::CommonEventSupport::COMMON_EVENT_POWER_CONNECTED;
-    AAFwk::Want want = eventData.GetWant();
-    want.SetAction(action);
-    eventData.SetWant(want);
-    ringtoneSubscriber.OnReceiveEvent(eventData);
-    EXPECT_EQ(want.GetAction(), action);
-}
-
-HWTEST_F(RingtonesublUnitTest, subscriber_OnReceiveEvent_test_003, TestSize.Level0)
-{
-    RingtoneSubscriber ringtoneSubscriber;
-    EventFwk::CommonEventData eventData;
-    string action = EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON;
-    AAFwk::Want want = eventData.GetWant();
-    want.SetAction(action);
-    eventData.SetWant(want);
-    ringtoneSubscriber.OnReceiveEvent(eventData);
-    EXPECT_EQ(want.GetAction(), action);
-}
-
-HWTEST_F(RingtonesublUnitTest, subscriber_OnReceiveEvent_test_004, TestSize.Level0)
-{
-    RingtoneSubscriber ringtoneSubscriber;
-    EventFwk::CommonEventData eventData;
-    string action = EventFwk::CommonEventSupport::COMMON_EVENT_TIME_CHANGED;
-    AAFwk::Want want = eventData.GetWant();
-    want.SetAction(action);
-    eventData.SetWant(want);
-    ringtoneSubscriber.OnReceiveEvent(eventData);
-    EXPECT_EQ(want.GetAction(), action);
-}
-
-HWTEST_F(RingtonesublUnitTest, subscriber_OnReceiveEvent_test_005, TestSize.Level0)
-{
-    RingtoneSubscriber ringtoneSubscriber;
-    EventFwk::CommonEventData eventData;
-    string action = EventFwk::CommonEventSupport::COMMON_EVENT_POWER_DISCONNECTED;
-    AAFwk::Want want = eventData.GetWant();
-    want.SetAction(action);
-    eventData.SetWant(want);
-    ringtoneSubscriber.OnReceiveEvent(eventData);
-    EXPECT_EQ(want.GetAction(), action);
-}
-
-HWTEST_F(RingtonesublUnitTest, subscriber_OnReceiveEvent_test_006, TestSize.Level0)
-{
-    RingtoneSubscriber ringtoneSubscriber;
-    EventFwk::CommonEventData eventData;
-    string action = EventFwk::CommonEventSupport::COMMON_EVENT_BOOT_COMPLETED;
-    AAFwk::Want want = eventData.GetWant();
-    want.SetAction(action);
-    eventData.SetWant(want);
-    ringtoneSubscriber.OnReceiveEvent(eventData);
-    EXPECT_EQ(want.GetAction(), action);
-}
+// OnReceiveEvent 仅打印日志，无返回值与可观测副作用，且本工程编译关闭异常（禁止 try/EXPECT_NO_THROW），
+// 无法构造有效断言，故不生成该接口用例（按有效性规范：宁可不生成，也不生成无效用例）。
 } // namespace Media
 } // namespace OHOS

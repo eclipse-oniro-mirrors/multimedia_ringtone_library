@@ -175,6 +175,7 @@ int32_t main()
         return E_ERR;
     }
 
-    system("rm -rf /storage/media/100/local/data/com.ohos.ringtonelibrary.ringtonelibrarydata/*");
+    // 不清理 /storage/media/100/local/data/com.ohos.ringtonelibrary.ringtonelibrarydata：
+    // 该目录是设备真实铃声库的全部数据（数据库与配置），删除会导致铃声列表丢失
     return 0;
 }

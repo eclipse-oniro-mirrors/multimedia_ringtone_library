@@ -21,6 +21,7 @@
 #include "rdb_store.h"
 #include "rdb_utils.h"
 #include "ringtone_errno.h"
+#include "ringtone_unittest_store.h"
 #define private public
 #include "ringtone_rdbstore.h"
 #undef private
@@ -31,7 +32,6 @@ using namespace testing::ext;
 
 namespace OHOS {
 namespace Media {
-shared_ptr<RingtoneUnistore> g_uniStore = nullptr;
 const std::string CREATE_RINGTONE_TABLE = "CREATE TABLE IF NOT EXISTS " + RINGTONE_TABLE + "(" +
     RINGTONE_COLUMN_TONE_ID                       + " INTEGER  PRIMARY KEY AUTOINCREMENT, " +
     RINGTONE_COLUMN_DATA                          + " TEXT              , " +
@@ -59,9 +59,7 @@ void RingtoneRdbStorelUnitTest::TearDown(void) {}
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
     NativeRdb::ValuesBucket values;
@@ -81,9 +79,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_001, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_002, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
     NativeRdb::ValuesBucket values;
@@ -100,9 +96,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_002, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_003, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
     int64_t rowId = E_HAS_DB_ERROR;
@@ -112,9 +106,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_003, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_004, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
     NativeRdb::ValuesBucket values;
@@ -130,23 +122,41 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Insert_test_004, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Query_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
+    RingtoneDataCommand insertCmd(uri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
+    NativeRdb::ValuesBucket values;
+    const string name = "rdbStore_Query_test_001";
+    values.PutString(RINGTONE_COLUMN_DISPLAY_NAME, name);
+    insertCmd.SetValueBucket(values);
+    g_uniStore->Init();
+    int64_t rowId = E_HAS_DB_ERROR;
+    ASSERT_EQ(g_uniStore->Insert(insertCmd, rowId), E_OK);
+
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::QUERY);
     vector<string> columns;
     columns.push_back(RINGTONE_COLUMN_DISPLAY_NAME);
-    g_uniStore->Init();
+    // 真机 DB 存在预置数据（如 candy.ogg），按 display_name 过滤保证首行即本用例插入的记录
+    cmd.GetAbsRdbPredicates()->EqualTo(RINGTONE_COLUMN_DISPLAY_NAME, name);
     auto queryResultSet = g_uniStore->Query(cmd, columns);
-    EXPECT_NE(queryResultSet, nullptr);
+    ASSERT_NE(queryResultSet, nullptr);
+    int32_t rowCount = 0;
+    EXPECT_EQ(queryResultSet->GetRowCount(rowCount), E_OK);
+    EXPECT_GT(rowCount, 0);
+    EXPECT_EQ(queryResultSet->GoToFirstRow(), E_OK);
+    string queriedName;
+    EXPECT_EQ(queryResultSet->GetString(0, queriedName), E_OK);
+    EXPECT_EQ(queriedName, name);
+    // 清理: 删除本用例插入的测试行, 保证重复执行不累积残留数据
+    auto rawRdb = g_uniStore->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    EXPECT_EQ(rawRdb->ExecuteSql("DELETE FROM " + RINGTONE_TABLE + " WHERE " +
+        RINGTONE_COLUMN_DISPLAY_NAME + " = '" + name + "'"), E_OK);
 }
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Query_test_002, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::QUERY);
     vector<string> columns;
@@ -158,9 +168,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Query_test_002, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Delete_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
     int32_t rowId = 1;
@@ -177,9 +185,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Delete_test_001, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Delete_test_002, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     g_uniStore->Stop();
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
@@ -190,9 +196,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Delete_test_002, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Update_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::UPDATE);
     NativeRdb::ValuesBucket valuesBucket;
@@ -207,9 +211,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Update_test_001, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Update_test_002, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::UPDATE);
     int32_t updatedRows = -1;
@@ -219,9 +221,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Update_test_002, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Update_test_003, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     g_uniStore->Stop();
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::UPDATE);
@@ -232,9 +232,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_Update_test_003, TestSize.Level0)
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_ExecuteSql_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     const string modifySql = "UPDATE " + RINGTONE_TABLE + " SET ";
     int32_t ret = g_uniStore->ExecuteSql(modifySql);
     EXPECT_EQ(ret, E_HAS_DB_ERROR);
@@ -242,9 +240,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_ExecuteSql_test_001, TestSize.Level
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_ExecuteSql_test_002, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     g_uniStore->Stop();
     const string modifySql = "UPDATE " + RINGTONE_TABLE + " SET ";
     int32_t ret = g_uniStore->ExecuteSql(modifySql);
@@ -253,20 +249,20 @@ HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_ExecuteSql_test_002, TestSize.Level
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_QuerySql_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     g_uniStore->Init();
-    auto queryResultSet = g_uniStore->QuerySql(CREATE_RINGTONE_TABLE);
-    EXPECT_NE(queryResultSet, nullptr);
-    EXPECT_NE(g_uniStore->GetRaw(), nullptr);
+    const string countSql = "SELECT COUNT(*) FROM " + RINGTONE_TABLE;
+    auto queryResultSet = g_uniStore->QuerySql(countSql);
+    ASSERT_NE(queryResultSet, nullptr);
+    EXPECT_EQ(queryResultSet->GoToFirstRow(), E_OK);
+    int32_t count = -1;
+    EXPECT_EQ(queryResultSet->GetInt(0, count), E_OK);
+    EXPECT_GE(count, 0);
 }
 
 HWTEST_F(RingtoneRdbStorelUnitTest, rdbStore_QuerySql_test_002, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     g_uniStore->Stop();
     auto queryResultSet = g_uniStore->QuerySql(CREATE_RINGTONE_TABLE);
     EXPECT_EQ(queryResultSet, nullptr);
@@ -286,9 +282,7 @@ HWTEST_F(RingtoneRdbStorelUnitTest, dataCallBack_OnCreate_test_001, TestSize.Lev
 
 HWTEST_F(RingtoneRdbStorelUnitTest, dataCallBack_Stop_test_001, TestSize.Level0)
 {
-    if (g_uniStore == nullptr) {
-        exit(1);
-    }
+    ASSERT_NE(g_uniStore, nullptr);
     Uri uri(RINGTONE_PATH_URI);
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::QUERY);
     vector<string> columns;
