@@ -61,9 +61,10 @@ static shared_ptr<DataShare::DataShareHelper> CreateDataShareHelper(int32_t syst
     return DataShare::DataShareHelper::Creator(remoteObj, RINGTONE_URI);
 }
 
-static void RingtoneIndex()
+static int64_t RingtoneIndex()
 {
     Uri ringtoneUri(RINGTONE_PATH_URI);
+    int64_t lastInsertId = -1;
     int32_t index = 0;
     const int32_t count = 10;
     const int64_t ringtoneSize = 1022;
@@ -97,26 +98,20 @@ static void RingtoneIndex()
         valuesBucket.Put(RINGTONE_COLUMN_ALARM_TONE_SOURCE_TYPE, static_cast<int>(type));
         valuesBucket.Put(RINGTONE_COLUMN_SCANNER_FLAG, static_cast<int>(0));
 
-        g_dataShareHelper->Insert(ringtoneUri, valuesBucket);
+        lastInsertId = g_dataShareHelper->Insert(ringtoneUri, valuesBucket);
     }
+    return lastInsertId;
 }
 
-static int RingtoneDeleteAndUpdate(int32_t toneId)
+static int RingtoneDeleteAndUpdate(int64_t toneId)
 {
     Uri ringtoneUri(RINGTONE_PATH_URI);
-    // Ringtone library Delete api demo
-    int32_t deleteId = toneId;
+    // 仅操作本 demo 插入的记录，避免删除真实铃声库中的预置铃声记录及其实体文件
     DataShare::DataSharePredicates deletePredicates;
-    deletePredicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " < ? ");
-    deletePredicates.SetWhereArgs({ to_string(deleteId) });
+    deletePredicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    deletePredicates.SetWhereArgs({ to_string(toneId) });
 
     // Ringtone library Update api demo
-    DataSharePredicates updatePredicates;
-
-    vector<string> updateIds;
-    updateIds.push_back(to_string(toneId - 1));
-    deletePredicates.In(RINGTONE_COLUMN_TONE_ID, updateIds);
-
     DataShareValuesBucket updateValuesBucket;
     updateValuesBucket.Put(RINGTONE_COLUMN_SHOT_TONE_TYPE, 0);
     updateValuesBucket.Put(RINGTONE_COLUMN_SHOT_TONE_SOURCE_TYPE, 0);
@@ -202,9 +197,13 @@ int32_t main()
         return -1;
     }
 
-    RingtoneIndex();
-    int32_t toneId = RingtoneQuery();
-    cout << "query last tone id = " << toneId << endl;
+    int64_t toneId = RingtoneIndex();
+    int32_t lastQueryToneId = RingtoneQuery();
+    cout << "inserted tone id = " << toneId << ", query last tone id = " << lastQueryToneId << endl;
+    if (toneId <= 0) {
+        RINGTONE_ERR_LOG("insert demo ringtone failed");
+        return -1;
+    }
 
     string uriStr = RINGTONE_PATH_URI + "/" + to_string(toneId);
     Uri ofUri(uriStr);

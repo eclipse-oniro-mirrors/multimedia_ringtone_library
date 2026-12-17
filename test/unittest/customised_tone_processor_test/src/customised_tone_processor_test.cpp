@@ -94,7 +94,10 @@ HWTEST_F(CustomisedToneProcessorTest, customised_tone_processor_001, TestSize.Le
     ringtonePath = "/Music";
     ret1 = g_customisedToneProcess->ConvertCustomisedAudioPath(ringtonePath);
     EXPECT_EQ(ret1, "");
-    ringtonePath = "/storage/emulated/0";
+    // 仅外部存储基路径（无用户子路径）时，转换结果为空。不能用 "/storage/emulated/0"：
+    // 其子路径 "0" 会被当作 user id 归一化为 "."，产品会返回 File Manager Docs 相关目录路径，
+    // 且返回值随 /storage/media/local/files/Docs[/UpdateBackup] 是否存在而变化，断言不稳定。
+    ringtonePath = "/storage/emulated/";
     ret1 = g_customisedToneProcess->ConvertCustomisedAudioPath(ringtonePath);
     EXPECT_EQ(ret1, "");
 }

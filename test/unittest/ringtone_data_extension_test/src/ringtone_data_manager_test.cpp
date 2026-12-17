@@ -834,21 +834,43 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_OpenFile_Test_006, TestSize.Le
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Delete_Test_001, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_Delete_Test_001::Start");
+    // Given: 预置一条自建铃声记录（Insert 会同时创建实体文件）
+    const string uniqueName = "delete_test_001";
+    const string filePath = RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR + uniqueName + MTP_FORMAT_OGG;
+    Uri insertUri(RINGTONE_PATH_URI);
+    DataShare::DataShareValuesBucket valuesBucket;
+    valuesBucket.Put(RINGTONE_COLUMN_DATA, static_cast<string>(filePath));
+    valuesBucket.Put(RINGTONE_COLUMN_SIZE, static_cast<int64_t>(TEST_RINGTONE_COLUMN_SIZE));
+    valuesBucket.Put(RINGTONE_COLUMN_DISPLAY_NAME, uniqueName + MTP_FORMAT_OGG);
+    valuesBucket.Put(RINGTONE_COLUMN_TITLE, uniqueName);
+    valuesBucket.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
+    RingtoneDataCommand insertCmd(insertUri, RINGTONE_TABLE, RingtoneOperationType::INSERT);
+    auto dataManager = RingtoneDataManager::GetInstance();
+    ASSERT_NE(dataManager, nullptr);
+    int64_t toneId = dataManager->Insert(insertCmd, valuesBucket);
+    ASSERT_GT(toneId, 0);
+    ASSERT_TRUE(RingtoneFileUtils::IsFileExists(filePath));
+
+    // When: 按插入记录的 tone id 精确删除（禁止空谓词，避免清空真实铃声库及其预置文件）
     Uri uri(RINGTONE_PATH_URI);
     DataShare::DataSharePredicates predicates;
+    predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    predicates.SetWhereArgs({ to_string(toneId) });
     RingtoneDataCommand cmd(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
-    auto dataManager = RingtoneDataManager::GetInstance();
-    EXPECT_NE(dataManager, nullptr);
     auto retVal = dataManager->Delete(cmd, predicates);
-    EXPECT_EQ((retVal > 0), true);
-    RINGTONE_INFO_LOG("dataManager_Delete_Test_001::End");
+
+    // Then: 精确删除 1 行，且记录对应的实体文件被一并删除
+    EXPECT_EQ(retVal, 1);
+    EXPECT_FALSE(RingtoneFileUtils::IsFileExists(filePath));
+    RINGTONE_INFO_LOG("dataManager_Delete_Test_001::retVal = %{public}d. End", retVal);
 }
 
 HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Delete_Test_002, TestSize.Level0)
 {
     RINGTONE_INFO_LOG("dataManager_Delete_Test_002::Start");
     Uri uri(RINGTONE_PATH_URI);
-    const int32_t deleteId = 2; // delete id
+    // 使用不存在的 id 范围，避免命中真实铃声库中的预置记录（id 1 等）并删除其实体文件
+    const int32_t deleteId = -1; // delete id
     DataShare::DataSharePredicates predicates;
     predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + SELECT_STR);
     predicates.SetWhereArgs({ to_string(deleteId) });
@@ -856,6 +878,7 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Delete_Test_002, TestSize.Leve
     auto dataManager = RingtoneDataManager::GetInstance();
     EXPECT_NE(dataManager, nullptr);
     auto retVal = dataManager->Delete(cmd, predicates);
+    // Then: 无命中记录，删除失败
     EXPECT_EQ(retVal, E_HAS_DB_ERROR);
     RINGTONE_INFO_LOG("dataManager_Delete_Test_002::End");
 }
