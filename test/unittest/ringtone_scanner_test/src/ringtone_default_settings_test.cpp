@@ -62,6 +62,12 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_ShotToneDefaultSettings_001, Test
     char paramValue[128] = {0};
     GetParameter(PARAM_RINGTONE_SETTING_SHOT, "Leap.ogg", paramValue, sizeof(paramValue));
     string name = string(paramValue);
+    // GetDefaultTonePathByDisplayName 的查询仅按显示名 + 预置来源过滤且不排序，
+    // 需先删除库中同名预置记录（含历次运行残留），保证插入后查询仅命中本用例记录
+    auto rawRdb = uniStore->GetRaw();
+    string deleteSql = "DELETE FROM ToneFiles WHERE display_name = \""s + name + "\"" +
+        " AND source_type = " + std::to_string(SOURCE_TYPE_PRESET);
+    EXPECT_EQ(rawRdb->ExecuteSql(deleteSql), E_OK);
     values.PutString(RINGTONE_COLUMN_DISPLAY_NAME, name);
     const string data = "rdbStore_Insert_test_001";
     values.PutString(RINGTONE_COLUMN_DATA, data);
@@ -72,7 +78,6 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_ShotToneDefaultSettings_001, Test
     int64_t rowId = E_HAS_DB_ERROR;
     ret = uniStore->Insert(cmd, rowId);
     EXPECT_EQ(ret, E_OK);
-    auto rawRdb = uniStore->GetRaw();
     std::unique_ptr<RingtoneDefaultSetting> defaultSetting = RingtoneDefaultSetting::GetObj(rawRdb);
     EXPECT_EQ(defaultSetting->GetDefaultTonePathByDisplayName(name), data);
     defaultSetting->ShotToneDefaultSettings();
@@ -82,6 +87,8 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_ShotToneDefaultSettings_001, Test
     size_t settingSize = defaultSetting->settingMgr_->settings_.size();
     defaultSetting->ShotToneDefaultSettings();
     EXPECT_EQ(defaultSetting->settingMgr_->settings_.size(), settingSize);
+    // 清理插入记录，避免跨运行累积
+    EXPECT_EQ(rawRdb->ExecuteSql("DELETE FROM ToneFiles WHERE data = \""s + data + "\""), E_OK);
 }
 
 HWTEST_F(RingtoneDefaultSettingsTest, settings_NotificationToneDefaultSettings_001, TestSize.Level0)
@@ -99,6 +106,12 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_NotificationToneDefaultSettings_0
     char paramValue[128] = {0};
     GetParameter(PARAM_RINGTONE_SETTING_NOTIFICATIONTONE, "Rise.ogg", paramValue, sizeof(paramValue));
     string name = string(paramValue);
+    // GetDefaultTonePathByDisplayName 的查询仅按显示名 + 预置来源过滤且不排序，
+    // 需先删除库中同名预置记录（含历次运行残留），保证插入后查询仅命中本用例记录
+    auto rawRdb = uniStore->GetRaw();
+    string deleteSql = "DELETE FROM ToneFiles WHERE display_name = \""s + name + "\"" +
+        " AND source_type = " + std::to_string(SOURCE_TYPE_PRESET);
+    EXPECT_EQ(rawRdb->ExecuteSql(deleteSql), E_OK);
     values.PutString(RINGTONE_COLUMN_DISPLAY_NAME, name);
     const string data = ROOT_TONE_PRELOAD_PATH_CHINA_PATH + "rdbStore_Insert_test_001";
     values.PutString(RINGTONE_COLUMN_DATA, data);
@@ -109,7 +122,6 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_NotificationToneDefaultSettings_0
     int64_t rowId = E_HAS_DB_ERROR;
     ret = uniStore->Insert(cmd, rowId);
     EXPECT_EQ(ret, E_OK);
-    auto rawRdb = uniStore->GetRaw();
     std::unique_ptr<RingtoneDefaultSetting> defaultSetting = RingtoneDefaultSetting::GetObj(rawRdb);
     EXPECT_EQ(defaultSetting->GetDefaultTonePathByDisplayName(name), data);
     defaultSetting->NotificationToneDefaultSettings();
@@ -119,6 +131,8 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_NotificationToneDefaultSettings_0
     size_t settingSize = defaultSetting->settingMgr_->settings_.size();
     defaultSetting->NotificationToneDefaultSettings();
     EXPECT_EQ(defaultSetting->settingMgr_->settings_.size(), settingSize);
+    // 清理插入记录，避免跨运行累积
+    EXPECT_EQ(rawRdb->ExecuteSql("DELETE FROM ToneFiles WHERE data = \""s + data + "\""), E_OK);
 }
 
 HWTEST_F(RingtoneDefaultSettingsTest, settings_RingToneDefaultSettings_001, TestSize.Level0)
@@ -139,6 +153,12 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_RingToneDefaultSettings_001, Test
     auto defaultInfoIt = defaultSystemtoneInfos.find(DEFAULT_RING_TYPE_SIM_CARD_1);
     ASSERT_NE(defaultInfoIt, defaultSystemtoneInfos.end());
     string name = defaultInfoIt->second;
+    // GetDefaultTonePathByDisplayName 的查询仅按显示名 + 预置来源过滤且不排序，
+    // 需先删除库中同名预置记录（含历次运行残留），保证插入后查询仅命中本用例记录
+    auto rawRdb = uniStore->GetRaw();
+    string deleteSql = "DELETE FROM ToneFiles WHERE display_name = \""s + name + "\"" +
+        " AND source_type = " + std::to_string(SOURCE_TYPE_PRESET);
+    EXPECT_EQ(rawRdb->ExecuteSql(deleteSql), E_OK);
     values.PutString(RINGTONE_COLUMN_DISPLAY_NAME, name);
     const string data = ROOT_TONE_PRELOAD_PATH_NOAH_PATH + "rdbStore_Insert_test_001";
     values.PutString(RINGTONE_COLUMN_DATA, data);
@@ -149,7 +169,6 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_RingToneDefaultSettings_001, Test
     int64_t rowId = E_HAS_DB_ERROR;
     ret = uniStore->Insert(cmd, rowId);
     EXPECT_EQ(ret, E_OK);
-    auto rawRdb = uniStore->GetRaw();
     std::unique_ptr<RingtoneDefaultSetting> defaultSetting = RingtoneDefaultSetting::GetObj(rawRdb);
     EXPECT_EQ(defaultSetting->GetDefaultTonePathByDisplayName(name), data);
     defaultSetting->RingToneDefaultSettings();
@@ -159,6 +178,8 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_RingToneDefaultSettings_001, Test
     size_t settingSize = defaultSetting->settingMgr_->settings_.size();
     defaultSetting->RingToneDefaultSettings();
     EXPECT_EQ(defaultSetting->settingMgr_->settings_.size(), settingSize);
+    // 清理插入记录，避免跨运行累积
+    EXPECT_EQ(rawRdb->ExecuteSql("DELETE FROM ToneFiles WHERE data = \""s + data + "\""), E_OK);
 }
 
 HWTEST_F(RingtoneDefaultSettingsTest, settings_GetTonePathByDisplayName_001, TestSize.Level0)
@@ -205,6 +226,12 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_AlarmToneDefaultSettings_001, Tes
     char paramValue[128] = {0};
     GetParameter(PARAM_RINGTONE_SETTING_ALARM, "Flourish.ogg", paramValue, sizeof(paramValue));
     string name = string(paramValue);
+    // GetDefaultTonePathByDisplayName 的查询仅按显示名 + 预置来源过滤且不排序，
+    // 需先删除库中同名预置记录（含历次运行残留），保证插入后查询仅命中本用例记录
+    auto rawRdb = uniStore->GetRaw();
+    string deleteSql = "DELETE FROM ToneFiles WHERE display_name = \""s + name + "\"" +
+        " AND source_type = " + std::to_string(SOURCE_TYPE_PRESET);
+    EXPECT_EQ(rawRdb->ExecuteSql(deleteSql), E_OK);
     values.PutString(RINGTONE_COLUMN_DISPLAY_NAME, name);
     const string data = ROOT_TONE_PRELOAD_PATH_NOAH_PATH + "rdbStore_Insert_test_001";
     values.PutString(RINGTONE_COLUMN_DATA, data);
@@ -215,7 +242,6 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_AlarmToneDefaultSettings_001, Tes
     int64_t rowId = E_HAS_DB_ERROR;
     ret = uniStore->Insert(cmd, rowId);
     EXPECT_EQ(ret, E_OK);
-    auto rawRdb = uniStore->GetRaw();
     std::unique_ptr<RingtoneDefaultSetting> defaultSetting = RingtoneDefaultSetting::GetObj(rawRdb);
     EXPECT_EQ(defaultSetting->GetDefaultTonePathByDisplayName(name), data);
     defaultSetting->AlarmToneDefaultSettings();
@@ -225,6 +251,8 @@ HWTEST_F(RingtoneDefaultSettingsTest, settings_AlarmToneDefaultSettings_001, Tes
     size_t settingSize = defaultSetting->settingMgr_->settings_.size();
     defaultSetting->AlarmToneDefaultSettings();
     EXPECT_EQ(defaultSetting->settingMgr_->settings_.size(), settingSize);
+    // 清理插入记录，避免跨运行累积
+    EXPECT_EQ(rawRdb->ExecuteSql("DELETE FROM ToneFiles WHERE data = \""s + data + "\""), E_OK);
 }
 
 /*
