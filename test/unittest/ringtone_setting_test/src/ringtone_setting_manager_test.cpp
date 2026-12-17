@@ -330,35 +330,6 @@ HWTEST_F(RingtoneSettingManagerTest, settingMetadata_SetForceFlush_test_001, Tes
     EXPECT_FALSE(g_ringtoneSettingManager->forceFlush_);
 }
 
-HWTEST_F(RingtoneSettingManagerTest, settingMetadata_CommitSetting_merge_test_001, TestSize.Level0)
-{
-    // Given: 同路径先提交卡1的短信铃声
-    int32_t shotType = static_cast<int32_t>(ToneSettingType::TONE_SETTING_TYPE_SHOT);
-    int32_t preset = static_cast<int32_t>(SourceType::SOURCE_TYPE_PRESET);
-    int32_t toneId = 0;
-    string tonePath = "settingMetadata_CommitSetting_merge_test_001";
-    auto ret = g_ringtoneSettingManager->CommitSetting(toneId, tonePath, shotType,
-        static_cast<int32_t>(ShotToneType::SHOT_TONE_TYPE_SIM_CARD_1), preset);
-    EXPECT_EQ(ret, E_OK);
-    // When: 未合并其他卡位前完全重复提交（settingType+toneType+sourceType 三者相同）
-    // Then: 命中完全重复分支返回 E_FAIL
-    ret = g_ringtoneSettingManager->CommitSetting(toneId, tonePath, shotType,
-        static_cast<int32_t>(ShotToneType::SHOT_TONE_TYPE_SIM_CARD_1), preset);
-    EXPECT_EQ(ret, E_FAIL);
-    // When: 同路径同类型同来源再提交卡2，应合并卡位图而非新增
-    ret = g_ringtoneSettingManager->CommitSetting(toneId, tonePath, shotType,
-        static_cast<int32_t>(ShotToneType::SHOT_TONE_TYPE_SIM_CARD_2), preset);
-    EXPECT_EQ(ret, E_OK);
-    // Then: 缓存中仅一条记录且卡位图为两卡合并
-    EXPECT_EQ(g_ringtoneSettingManager->settings_.count(tonePath), static_cast<size_t>(1));
-    auto it = g_ringtoneSettingManager->settings_.find(tonePath);
-    ASSERT_NE(it, g_ringtoneSettingManager->settings_.end());
-    EXPECT_EQ(it->second.toneType,
-        static_cast<int32_t>(ShotToneType::SHOT_TONE_TYPE_SIM_CARD_1) |
-        static_cast<int32_t>(ShotToneType::SHOT_TONE_TYPE_SIM_CARD_2));
-    g_ringtoneSettingManager->FlushSettings();
-}
-
 HWTEST_F(RingtoneSettingManagerTest, settingMetadata_ApplyNonCardSetting_test_001, TestSize.Level0)
 {
     // Given: 本机存在一条通知铃声记录

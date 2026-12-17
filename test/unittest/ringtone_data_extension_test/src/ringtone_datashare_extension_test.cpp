@@ -242,15 +242,36 @@ HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_DumpDataShareValueBu
     value.Put(RINGTONE_COLUMN_MEDIA_TYPE, static_cast<int>(RINGTONE_MEDIA_TYPE_AUDIO));
     // DumpDataShareValueBucket为无返回值的日志打印函数，通过上层调用Insert覆盖该路径并断言业务结果
     Uri uri(RINGTONE_PATH_URI);
-    int ret = mediaDataShare->Insert(uri, value);
-    EXPECT_GE(ret, 0);
-    // 清理：删除本用例插入的记录
-    if (ret >= 0) {
-        AbilityRuntime::DataSharePredicates predicates;
-        predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
-        predicates.SetWhereArgs({std::to_string(ret)});
-        mediaDataShare->Delete(uri, predicates);
-    }
+    int64_t rowId = mediaDataShare->Insert(uri, value);
+    ASSERT_GE(rowId, 0);
+    // Then: 按 Insert 返回的 toneId 回查记录，Dump 的各类字段值应精确落库
+    auto uniStore = RingtoneRdbStore::GetInstance();
+    ASSERT_NE(uniStore, nullptr);
+    auto rawRdb = uniStore->GetRaw();
+    ASSERT_NE(rawRdb, nullptr);
+    auto resultSet = rawRdb->QuerySql("SELECT " + RINGTONE_COLUMN_DATA + ", " + RINGTONE_COLUMN_DISPLAY_NAME +
+        ", " + RINGTONE_COLUMN_DATE_ADDED + ", " + RINGTONE_COLUMN_MIME_TYPE + " FROM " + RINGTONE_TABLE +
+        " WHERE " + RINGTONE_COLUMN_TONE_ID + " = " + std::to_string(rowId));
+    ASSERT_NE(resultSet, nullptr);
+    ASSERT_EQ(resultSet->GoToFirstRow(), E_OK);
+    std::string readBack;
+    EXPECT_EQ(resultSet->GetString(0, readBack), E_OK);
+    EXPECT_EQ(readBack, testFile);
+    EXPECT_EQ(resultSet->GetString(1, readBack), E_OK);
+    EXPECT_EQ(readBack, "dump_values_bucket_test_001.mp3");
+    int64_t readBackTime = 0;
+    EXPECT_EQ(resultSet->GetLong(2, readBackTime), E_OK);
+    EXPECT_EQ(readBackTime, addedTime);
+    EXPECT_EQ(resultSet->GetString(3, readBack), E_OK);
+    EXPECT_EQ(readBack, RINGTONE_CONTAINER_TYPE_OGG);
+    resultSet->Close();
+    // Then: Insert 链路已创建实体文件
+    EXPECT_EQ(access(testFile.c_str(), F_OK), 0);
+    // 清理：删除本用例插入的记录，Delete 返回受影响行数，精确断言删除了 1 行
+    AbilityRuntime::DataSharePredicates predicates;
+    predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    predicates.SetWhereArgs({std::to_string(rowId)});
+    EXPECT_EQ(mediaDataShare->Delete(uri, predicates), 1);
 }
 
 HWTEST_F(RingtoneDataShareExtensionTest, dataShareExtension_IdExists_test_001, TestSize.Level0)

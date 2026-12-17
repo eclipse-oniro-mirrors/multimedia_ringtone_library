@@ -195,7 +195,10 @@ HWTEST_F(RingtoneDataShareStubImplUnitTest, dataShareStubImpl_Delete_test_001, T
     sptr<DataShare::RingtoneDataShareStubImpl> ringtoneDataShareStubImpl =
         new DataShare::RingtoneDataShareStubImpl(extension, env);
     Uri uri(RINGTONE_PATH_URI);
+    // 谓词限定为不存在的 tone_id：避免空谓词删除真实铃声库记录及其预置实体文件
     AbilityRuntime::DataSharePredicates predicates;
+    predicates.SetWhereClause(RINGTONE_COLUMN_TONE_ID + " = ? ");
+    predicates.SetWhereArgs({ "-1" });
     int ret = ringtoneDataShareStubImpl->Delete(uri, predicates);
     EXPECT_EQ((ret != E_OK), true);
 

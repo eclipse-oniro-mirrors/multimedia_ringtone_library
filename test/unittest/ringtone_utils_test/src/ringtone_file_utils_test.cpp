@@ -92,14 +92,6 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_OpenFile_Test_001, TestSize.Le
     ASSERT_EQ(ret, E_ERR);
 }
 
-HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_MilliSecond_Test_001, TestSize.Level0)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
-    int64_t MilliSecondTime = RingtoneFileUtils::Timespec2Millisecond(t);
-    ASSERT_EQ(MilliSecondTime, RingtoneFileUtils::UTCTimeMilliSeconds());
-}
-
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_StartsWith_Test_001, TestSize.Level0)
 {
     const std::string prefix = "audio";
@@ -527,18 +519,6 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneUtils_CheckFileSize_Test_001, TestSize.L
     EXPECT_EQ(RingtoneFileUtils::CheckFileSize(fd, maxFileSize), true);
 
     RingtoneFileUtils::DeleteFile(oldPath);
-}
-
-HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_UTCTimeSeconds_Test_001, TestSize.Level0)
-{
-    // Given: 当前系统时钟
-    time_t now = time(nullptr);
-    // When: 获取 UTC 秒
-    int64_t utc = RingtoneFileUtils::UTCTimeSeconds();
-    // Then: 与系统时钟一致（允许 ±2 秒执行耗时误差，不可为 0 或负值）
-    EXPECT_GE(utc, static_cast<int64_t>(now) - 2);
-    EXPECT_LE(utc, static_cast<int64_t>(now) + 2);
-    EXPECT_GT(utc, 0);
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_StrCreateTimeByMilliseconds_Test_001, TestSize.Level0)

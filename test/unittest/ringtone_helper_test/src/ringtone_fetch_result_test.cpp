@@ -227,11 +227,13 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetRowValFromColumn_test_002, Test
     EXPECT_NE(ringtoneObject, nullptr);
     results->Close();
 
+    // 仅删除本用例插入的记录，避免空谓词清空真实铃声库（含预置记录与 /sys_prod 预置文件）
     DataShare::DataSharePredicates predicates;
+    predicates.EqualTo(RINGTONE_COLUMN_DATA, GetTestRingtoneFilePath(ringtoneFile));
     RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
     EXPECT_NE(dataManager, nullptr);
     retVal = dataManager->Delete(cmdDelete, predicates);
-    EXPECT_EQ((retVal > 0), true);
+    EXPECT_EQ(retVal, 1);
     RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile));
 }
 
@@ -278,10 +280,13 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetNextObject_test_001, TestSize.L
     EXPECT_NE(ringtoneObject, nullptr);
     results->Close();
 
+    // 仅删除本用例插入的记录，避免空谓词清空真实铃声库（含预置记录与 /sys_prod 预置文件）
     DataShare::DataSharePredicates predicates;
+    predicates.In(RINGTONE_COLUMN_DATA,
+        vector<string>{ GetTestRingtoneFilePath(ringtoneFile0), GetTestRingtoneFilePath(ringtoneFile1) });
     RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
     retVal = dataManager->Delete(cmdDelete, predicates);
-    EXPECT_EQ((retVal > 0), true);
+    EXPECT_EQ(retVal, 2);
     RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile0));
     RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile1));
 }
@@ -384,12 +389,18 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_GetObjectAtPosition_test_002, Test
     }
     results->Close();
 
-    DataShare::DataSharePredicates predicates;
-    RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
-    dataManager->Delete(cmdDelete, predicates);
+    // 仅删除本用例插入的记录，避免空谓词清空真实铃声库（含预置记录与 /sys_prod 预置文件）
+    vector<string> insertedPaths;
     for (int index = 0; index < NUMBER_OF_TIMES; index++) {
-        RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(
+        insertedPaths.push_back(GetTestRingtoneFilePath(
             TEST_INSERT_RINGTONE_LIBRARY + to_string(index) + MTP_FORMAT_MP3));
+    }
+    DataShare::DataSharePredicates predicates;
+    predicates.In(RINGTONE_COLUMN_DATA, insertedPaths);
+    RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
+    EXPECT_GT(dataManager->Delete(cmdDelete, predicates), 0);
+    for (const auto &path : insertedPaths) {
+        RingtoneFileUtils::DeleteFile(path);
     }
     RINGTONE_INFO_LOG("fetchResult_GetObjectAtPosition_test_002 end.");
 }
@@ -633,9 +644,11 @@ HWTEST_F(RingtoneFetchResultTest, fetchResult_IsAtLastRow_test_002, TestSize.Lev
     EXPECT_TRUE(ret);
     results->Close();
 
+    // 仅删除本用例插入的记录，避免空谓词清空真实铃声库（含预置记录与 /sys_prod 预置文件）
     DataShare::DataSharePredicates predicates;
+    predicates.EqualTo(RINGTONE_COLUMN_DATA, GetTestRingtoneFilePath(ringtoneFile));
     RingtoneDataCommand cmdDelete(uri, RINGTONE_TABLE, RingtoneOperationType::DELETE);
-    dataManager->Delete(cmdDelete, predicates);
+    EXPECT_EQ(dataManager->Delete(cmdDelete, predicates), 1);
     RingtoneFileUtils::DeleteFile(GetTestRingtoneFilePath(ringtoneFile));
     RINGTONE_INFO_LOG("fetchResult_IsAtLastRow_test_002 end.");
 }
