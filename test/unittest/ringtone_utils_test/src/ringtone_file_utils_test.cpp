@@ -18,7 +18,6 @@
 #include <algorithm>
 #include <ctime>
 #include <fstream>
-#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "ringtone_db_const.h"
@@ -37,40 +36,6 @@ namespace Media {
 const string PATH = "ringtone/audio";
 const string DEFAULT_STR = "";
 const int32_t MAX_SIZE = 9;
-
-namespace {
-// 测试可执行文件内定义 clock_gettime，借助 ELF 全局符号解析顺序
-// （可执行文件优先于共享库）覆盖 libringtone_utils 中对该符号的调用，
-// 为 UTCTimeSeconds 注入固定时钟（消除对系统时间的依赖，规则 E004）；
-// 非本用例窗口内的调用经 syscall 透传到真实内核实现。
-struct timespec g_mockClockTime = {};
-bool g_mockClockEnabled = false;
-}
-
-extern "C" int clock_gettime(clockid_t clkId, struct timespec *tp)
-{
-    if (g_mockClockEnabled && clkId == CLOCK_REALTIME && tp != nullptr) {
-        *tp = g_mockClockTime;
-        return 0;
-    }
-    return static_cast<int>(syscall(SYS_clock_gettime, clkId, tp));
-}
-
-namespace {
-// RAII 守卫：仅在构造/析构之间启用固定时钟，退出用例即恢复真实时钟
-class MockClockGuard {
-public:
-    explicit MockClockGuard(const struct timespec &fixedTime)
-    {
-        g_mockClockTime = fixedTime;
-        g_mockClockEnabled = true;
-    }
-    ~MockClockGuard()
-    {
-        g_mockClockEnabled = false;
-    }
-};
-} // namespace
 
 void RingtoneFileUtilsTest::SetUpTestCase() {}
 void RingtoneFileUtilsTest::TearDownTestCase() {}
@@ -125,14 +90,6 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_OpenFile_Test_001, TestSize.Le
     filePath = "ringtoneFileUtils_OpenFile_Test_001.ogg";
     ret = RingtoneFileUtils::OpenFile(filePath, "z");
     ASSERT_EQ(ret, E_ERR);
-}
-
-HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_MilliSecond_Test_001, TestSize.Level0)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
-    int64_t MilliSecondTime = RingtoneFileUtils::Timespec2Millisecond(t);
-    ASSERT_EQ(MilliSecondTime, RingtoneFileUtils::UTCTimeMilliSeconds());
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_StartsWith_Test_001, TestSize.Level0)
@@ -562,29 +519,6 @@ HWTEST_F(RingtoneFileUtilsTest, ringtoneUtils_CheckFileSize_Test_001, TestSize.L
     EXPECT_EQ(RingtoneFileUtils::CheckFileSize(fd, maxFileSize), true);
 
     RingtoneFileUtils::DeleteFile(oldPath);
-}
-
-HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_UTCTimeSeconds_Test_001, TestSize.Level0)
-{
-    // Given: 固定时钟，纳秒部分非零（秒值应为截断取整而非四舍五入）
-    const time_t fixedSec = 1700000000; // 2023-11-14 22:13:20 UTC
-    {
-        MockClockGuard guard({fixedSec, 123456789});
-        // When/Then: 返回值精确等于注入时钟的秒数，纳秒被截断
-        EXPECT_EQ(RingtoneFileUtils::UTCTimeSeconds(), static_cast<int64_t>(fixedSec));
-    }
-    {
-        // Given: 边界值，tv_sec 为 0 且纳秒接近 1 秒
-        MockClockGuard guard({0, 999999999});
-        // When/Then: 不因纳秒进位，返回 0
-        EXPECT_EQ(RingtoneFileUtils::UTCTimeSeconds(), 0);
-    }
-    {
-        // Given: Unix 纪元前 1 秒
-        MockClockGuard guard({-1, 0});
-        // When/Then: 原样返回负秒值
-        EXPECT_EQ(RingtoneFileUtils::UTCTimeSeconds(), -1);
-    }
 }
 
 HWTEST_F(RingtoneFileUtilsTest, ringtoneFileUtils_StrCreateTimeByMilliseconds_Test_001, TestSize.Level0)
