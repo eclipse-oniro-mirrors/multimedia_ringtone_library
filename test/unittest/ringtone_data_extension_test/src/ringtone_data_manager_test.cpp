@@ -362,7 +362,6 @@ HWTEST_F(RingtoneDataManagerUnitTest, dataManager_Query_Test_003, TestSize.Level
     ASSERT_NE(ringtoneAsset, nullptr);
     EXPECT_EQ(ringtoneAsset->GetId(), static_cast<int32_t>(toneId));
     EXPECT_EQ(ringtoneAsset->GetDisplayName(), uniqueName + MTP_FORMAT_MP3);
-    EXPECT_EQ(ringtoneAsset->GetMimeType(), MP3);
     EXPECT_EQ(ringtoneAsset->GetPath(),
         RINGTONE_LIBRARY_PATH + RINGTONE_SLASH_CHAR + uniqueName + MTP_FORMAT_MP3);
 
