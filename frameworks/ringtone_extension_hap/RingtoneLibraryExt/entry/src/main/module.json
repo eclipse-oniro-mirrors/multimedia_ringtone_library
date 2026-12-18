@@ -2,12 +2,10 @@
   "module": {
     "name": "entry",
     "type": "entry",
-    "srcEntrance": "./ets/Application/AbilityStage.ts",
     "description": "$string:entry_desc",
     "mainElement": "MainAbility",
     "deviceTypes": [
       "default",
-      "phone",
       "tablet",
       "2in1",
       "wearable"
@@ -20,29 +18,28 @@
     "abilities": [
       {
         "name": "MainAbility",
-        "srcEntrance": "./ets/MainAbility/MainAbility.ts",
         "description": "$string:MainAbility_desc",
         "icon": "$media:icon",
         "label": "$string:app_name",
-        "visible": false
+        "visible": false,
+        "srcEntry": "./ets/MainAbility/MainAbility.ts",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background"
       }
     ],
     "extensionAbilities": [
       {
-        "srcEntrance": "./ets/DataShareExtAbility/DataShareExtAbility.ts",
         "name": "DataShareExtAbility",
         "icon": "$media:icon",
-        "srcLanguage": "ets",
         "description": "$string:DataShareExtAbility_desc",
         "type": "dataShare",
         "uri": "datashare://ringtone",
-        "visible": true
+        "visible": true,
+        "srcEntry": "./ets/DataShareExtAbility/DataShareExtAbility.ts"
       },
       {
-        "srcEntrance": "./ets/RingtoneBackupExtAbility/RingtoneBackupExtAbility.ts",
         "name": "RingtoneBackupExtAbility",
         "icon": "$media:icon",
-        "srcLanguage": "ets",
         "description": "$string:RingtoneBackupExtAbility_desc",
         "type": "backup",
         "visible": true,
@@ -51,7 +48,8 @@
             "name": "ohos.extension.backup",
             "resource": "$profile:backup_config"
           }
-        ]
+        ],
+        "srcEntry": "./ets/RingtoneBackupExtAbility/RingtoneBackupExtAbility.ts"
       }
     ],
     "requestPermissions": [
@@ -68,7 +66,7 @@
       {
         "name": "ohos.permission.ACCESS_RINGTONE_RESOURCE",
         "reason": "$string:permission_access_ringtone_resource",
-        "useScene": {
+        "usedScene": {
           "abilities": [
             "RingtoneBackupExtAbility",
             "DataShareExtAbility"
@@ -77,57 +75,58 @@
         }
       }
     ],
-    "proxyDatas": [
+    "metadata": [
       {
-        "uri":"datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/SimCardSetting",
-        "requiredReadPermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
-        "requiredWritePermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "name": "ohos.ability.loadNativeLibraryForApplication",
+        "value": "true"
+      }
+    ],
+    "srcEntry": "./ets/Application/AbilityStage.ts",
+    "proxyData": [
+      {
+        "uri": "datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/SimCardSetting",
+        "requiredReadPermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "requiredWritePermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
         "metadata": {
           "name": "dataProperties",
           "resource": "$profile:rdb_meta_simcard_setting"
         }
       },
       {
-        "uri":"datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/ToneFiles",
-        "requiredReadPermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
-        "requiredWritePermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "uri": "datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/ToneFiles",
+        "requiredReadPermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "requiredWritePermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
         "metadata": {
           "name": "dataProperties",
           "resource": "$profile:rdb_meta_tone_files"
         }
       },
       {
-        "uri":"datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/VibrateFiles",
-        "requiredReadPermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
-        "requiredWritePermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "uri": "datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/VibrateFiles",
+        "requiredReadPermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "requiredWritePermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
         "metadata": {
           "name": "dataProperties",
           "resource": "$profile:rdb_meta_vibrate_files"
         }
       },
       {
-        "uri":"datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/PreloadConfig",
-        "requiredReadPermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
-        "requiredWritePermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "uri": "datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/PreloadConfig",
+        "requiredReadPermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "requiredWritePermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
         "metadata": {
           "name": "dataProperties",
           "resource": "$profile:rdb_meta_preload_config"
         }
       },
       {
-        "uri":"datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/Haptic2ToneFiles",
-        "requiredReadPermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
-        "requiredWritePermission":"ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "uri": "datashareproxy://com.ohos.ringtonelibrary.ringtonelibrarydata/entry/ringtone_library/Haptic2ToneFiles",
+        "requiredReadPermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
+        "requiredWritePermission": "ohos.permission.ACCESS_CUSTOM_RINGTONE",
         "metadata": {
           "name": "dataProperties",
           "resource": "$profile:rdb_meta_haptic_2_tone_files"
         }
-      }
-    ],
-    "metadata": [
-      {
-        "name": "ohos.ability.loadNativeLibraryForApplication",
-        "value": "true"
       }
     ]
   }

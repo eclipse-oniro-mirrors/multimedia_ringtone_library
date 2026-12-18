@@ -87,4 +87,8 @@ ohos_unittest("ringtone_utils_unittest") {
     "-Werror",
     "-fno-access-control",
   ]
+
+  # 导出测试内的 clock_gettime 插桩符号：默认链接使用 cfi.versionscript
+  # 仅导出 __cfi_* 符号，导致共享库无法绑定到测试中的符号插桩
+  ldflags = [ "-Wl,--export-dynamic-symbol=clock_gettime" ]
 }

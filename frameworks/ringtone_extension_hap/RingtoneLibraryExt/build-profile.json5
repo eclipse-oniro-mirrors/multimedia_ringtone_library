@@ -1,11 +1,14 @@
 {
   "app": {
-    "compileSdkVersion": 12,
-    "compatibleSdkVersion": 12,
+    "signingConfigs": [],
     "products": [
       {
         "name": "default",
         "signingConfig": "default",
+        "compileSdkVersion": "26.0.0",
+        "compatibleSdkVersion": 12,
+        "targetSdkVersion": "12",
+        "runtimeOS": "OpenHarmony"
       }
     ]
   },
@@ -14,12 +17,7 @@
       "name": "entry",
       "srcPath": "./entry",
       "targets": [
-        {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
+        { "name": "default", "applyToProducts": [ "default" ] }
       ]
     }
   ]
