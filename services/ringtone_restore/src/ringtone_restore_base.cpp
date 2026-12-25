@@ -17,6 +17,8 @@
 
 #include "ringtone_restore_base.h"
 
+#include <sys/stat.h>
+
 #include "datashare_ext_ability.h"
 #include "datashare_ext_ability_context.h"
 #include "rdb_helper.h"
@@ -827,6 +829,65 @@ static void CheckSameFilePath(FileInfo &fileInfo, const vector<NativeRdb::Values
     }
 }
 
+/**
+ * @brief 按文件名扩展名重算非法的 mediaType。
+ *
+ * 老版本备份DB中 media_type 可能为 0（列默认值）或 NULL（读取兜底为0），
+ * 克隆链路原样透传会导致新单DB落库脏数据。
+ * 与DB升级迁移 UpdateMediaType 口径一致（displayName优先、data兜底），
+ * 不依赖恢复文件存在；仅接受合法重算结果(2/3)，重算非法时保留原值，
+ * 避免把0覆盖成INVALID。
+ */
+static void SanitizeRestoreMediaType(FileInfo &fileInfo)
+{
+    if (fileInfo.mediaType == RINGTONE_MEDIA_TYPE_AUDIO ||
+        fileInfo.mediaType == RINGTONE_MEDIA_TYPE_VIDEO) {
+        return;
+    }
+    string name = fileInfo.displayName.empty() ? fileInfo.data : fileInfo.displayName;
+    string extension = RingtoneFileUtils::GetFileExtension(name);
+    string mimeType = RingtoneMimeTypeUtils::GetMimeTypeFromExtension(extension);
+    int32_t mediaType = RingtoneMimeTypeUtils::GetMediaTypeFromMimeType(mimeType);
+    if (mediaType == RINGTONE_MEDIA_TYPE_AUDIO || mediaType == RINGTONE_MEDIA_TYPE_VIDEO) {
+        int32_t oldMediaType = fileInfo.mediaType;
+        fileInfo.mediaType = mediaType;
+        RINGTONE_INFO_LOG("sanitize mediaType from extension, name=%{private}s, "
+            "old=%{public}d, new=%{public}d",
+            name.c_str(), oldMediaType, mediaType);
+    } else {
+        RINGTONE_ERR_LOG("can not sanitize mediaType, name=%{private}s, ext=%{public}s, mime=%{public}s",
+            name.c_str(), extension.c_str(), mimeType.c_str());
+    }
+}
+
+/**
+ * @brief size 非法（<=0）时，stat 本地已恢复文件重取实际大小。
+ */
+static void SanitizeRestoreFileSize(FileInfo &fileInfo)
+{
+    if (fileInfo.size > 0) {
+        return;
+    }
+    struct stat statInfo {};
+    if (stat(fileInfo.restorePath.c_str(), &statInfo) != 0) {
+        RINGTONE_ERR_LOG("stat restore file failed, path=%{private}s, err=%{public}d",
+            fileInfo.restorePath.c_str(), errno);
+        return;
+    }
+    fileInfo.size = static_cast<int64_t>(statInfo.st_size);
+    RINGTONE_INFO_LOG("sanitize size from file, path=%{private}s, size=%{public}ld",
+        fileInfo.restorePath.c_str(), static_cast<long>(fileInfo.size));
+}
+
+/**
+ * @brief 修复备份DB透传过来的非法 mediaType / size 字段。
+ */
+static void SanitizeRestoreFileInfo(FileInfo &fileInfo)
+{
+    SanitizeRestoreMediaType(fileInfo);
+    SanitizeRestoreFileSize(fileInfo);
+}
+
 vector<NativeRdb::ValuesBucket> RingtoneRestoreBase::MakeInsertValues(std::vector<FileInfo> &fileInfos)
 {
     vector<NativeRdb::ValuesBucket> values;
@@ -837,6 +898,9 @@ vector<NativeRdb::ValuesBucket> RingtoneRestoreBase::MakeInsertValues(std::vecto
         if (destDir.empty() || !OnPrepare(*it, destDir)) {
             continue;
         }
+
+        // 修复备份DB透传的非法 mediaType/size（老版本备份数据可能为0）
+        SanitizeRestoreFileInfo(*it);
 
         // SetInsertValue：构建插入ValuesBucket（设置列使用硬编码默认值，存在缺陷）
         NativeRdb::ValuesBucket value = SetInsertValue(*it);
