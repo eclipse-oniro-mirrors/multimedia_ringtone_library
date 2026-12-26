@@ -54,7 +54,7 @@ int32_t RingtoneScannerDb::GetVibrateFileBasicInfo(const string &path, unique_pt
 {
     vector<string> columns = {
         VIBRATE_COLUMN_VIBRATE_ID, VIBRATE_COLUMN_SIZE, VIBRATE_COLUMN_DATE_MODIFIED, VIBRATE_COLUMN_TITLE,
-        VIBRATE_COLUMN_DATE_ADDED
+        VIBRATE_COLUMN_DATE_ADDED, VIBRATE_COLUMN_DISPLAY_LANGUAGE
     };
     string whereClause = VIBRATE_COLUMN_DATA + " = ?";
     vector<string> args = { path };
